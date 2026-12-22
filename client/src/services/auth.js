@@ -1,0 +1,132 @@
+const SESSION_KEY = 'epsilon_auth_token';
+
+export function getStoredToken() {
+  return localStorage.getItem(SESSION_KEY);
+}
+
+export function clearStoredToken() {
+  localStorage.removeItem(SESSION_KEY);
+}
+
+function authHeaders(extra = {}) {
+  const token = getStoredToken();
+  return token
+    ? { ...extra, Authorization: `Bearer ${token}` }
+    : { ...extra };
+}
+
+export async function companySignUp({ companyName, slug, name, email, password }) {
+  const res = await fetch('/api/auth/company-signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ companyName, slug, name, email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not create company.');
+  if (data.session?.access_token) {
+    localStorage.setItem(SESSION_KEY, data.session.access_token);
+  }
+  return data;
+}
+
+export async function boardSignUp({ slug, name, email, password }) {
+  const res = await fetch(`/api/b/${encodeURIComponent(slug)}/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not create account.');
+  if (data.session?.access_token) {
+    localStorage.setItem(SESSION_KEY, data.session.access_token);
+  }
+  return data;
+}
+
+export async function signInWithEmail({ email, password, slug }) {
+  const res = await fetch('/api/auth/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, slug }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Invalid credentials.');
+  if (data.session?.access_token) {
+    localStorage.setItem(SESSION_KEY, data.session.access_token);
+  }
+  return data;
+}
+
+export async function getCurrentSession() {
+  const token = getStoredToken();
+  if (!token) return null;
+
+  const res = await fetch('/api/auth/me', { headers: authHeaders() });
+  if (!res.ok) {
+    clearStoredToken();
+    return null;
+  }
+  return res.json();
+}
+
+export async function signOut() {
+  await fetch('/api/auth/signout', {
+    method: 'POST',
+    headers: authHeaders(),
+  }).catch(() => {});
+  clearStoredToken();
+}
+
+export async function fetchBoard(slug) {
+  const res = await fetch(`/api/b/${encodeURIComponent(slug)}`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Board not found.');
+  return data;
+}
+
+export async function createBoardPost(slug, { title, description }) {
+  const res = await fetch(`/api/b/${encodeURIComponent(slug)}/posts`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ title, description }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not create post.');
+  return data.post;
+}
+
+export async function fetchPostDetail(slug, postId) {
+  const res = await fetch(
+    `/api/b/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}`,
+    { headers: authHeaders() }
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Post not found.');
+  return data;
+}
+
+export async function togglePostVote(slug, postId) {
+  const res = await fetch(
+    `/api/b/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/vote`,
+    { method: 'POST', headers: authHeaders() }
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not vote.');
+  return data;
+}
+
+export async function addPostComment(slug, postId, body) {
+  const res = await fetch(
+    `/api/b/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/comments`,
+    {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ body }),
+    }
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not post comment.');
+  return data.comment;
+}
