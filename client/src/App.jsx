@@ -3,6 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { BoardView } from './components/BoardView';
 import { LogoBox } from './components/LogoBox';
+import { TeamView } from './components/TeamView';
 import { ThemeToggle } from './components/ThemeToggle';
 import {
   boardSignUp,
@@ -17,11 +18,15 @@ const EASE_OUT_EXPO = [0.22, 1, 0.36, 1];
 function parseRoute() {
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
-  const boardMatch = path.match(/^\/b\/([a-z0-9-]+)(?:\/(signin|signup))?/i);
+  const boardMatch = path.match(/^\/b\/([a-z0-9-]+)(?:\/(signin|signup|team)(?=\/|$))?/i);
 
   if (boardMatch) {
     const slug = boardMatch[1].toLowerCase();
-    const sub = boardMatch[2]?.toLowerCase() || params.get('view');
+    const rawSub = boardMatch[2]?.toLowerCase();
+    if (rawSub === 'team') {
+      return { kind: 'team', slug, authMode: null };
+    }
+    const sub = rawSub || params.get('view');
     const authMode = sub === 'signup' || sub === 'signin' ? sub : null;
     return { kind: 'board', slug, authMode };
   }
@@ -194,7 +199,9 @@ export function App() {
   }
 
   const showBoard = route.kind === 'board' && !route.authMode;
+  const showTeam = route.kind === 'team';
   const isBoardAuth = route.kind === 'board' && Boolean(route.authMode);
+  const isWide = showBoard || showTeam;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -211,19 +218,32 @@ export function App() {
         </div>
 
         {/* Band 1: Top Spacer */}
-        <GridBand wide={showBoard} className="h-14 sm:h-16" />
+        <GridBand wide={isWide} className="h-14 sm:h-16" />
 
         {/* Band 2: Brand Logo with Pixel Animation */}
-        <GridBand wide={showBoard}>
+        <GridBand wide={isWide}>
           <LogoBox theme={theme} />
         </GridBand>
 
         {checkingSession ? (
-          <GridBand wide={showBoard} withBottomLine={false} className="flex-1">
+          <GridBand wide={isWide} withBottomLine={false} className="flex-1">
             <div className="flex items-center justify-center py-24">
               <Loader2 className="h-6 w-6 animate-spin text-[#fa5d19]" />
             </div>
           </GridBand>
+        ) : showTeam ? (
+          <>
+            <GridBand wide>
+              <TeamView
+                slug={route.slug}
+                user={user}
+                workspace={workspace}
+                onBack={() => navigate(`/b/${route.slug}`)}
+                onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
+              />
+            </GridBand>
+            <GridBand wide withBottomLine={false} className="flex-1" />
+          </>
         ) : showBoard ? (
           <>
             <GridBand wide>
@@ -233,6 +253,7 @@ export function App() {
                 workspace={workspace}
                 onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
                 onSignOut={handleSignOut}
+                onOpenTeam={() => navigate(`/b/${route.slug}/team`)}
               />
             </GridBand>
             <GridBand wide withBottomLine={false} className="flex-1" />

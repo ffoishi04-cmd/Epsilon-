@@ -2,20 +2,69 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
+  CheckCircle2,
   ChevronUp,
+  Eye,
+  EyeOff,
   Loader2,
   LogOut,
   MessageSquare,
   Plus,
   Send,
+  Shield,
+  Users,
 } from 'lucide-react';
 import {
   addPostComment,
   createBoardPost,
   fetchBoard,
   fetchPostDetail,
+  setPostVisibility,
   togglePostVote,
+  updatePostStatus,
 } from '../services/auth';
+
+const POST_STATUSES = [
+  'Under review',
+  'Planned',
+  'In progress',
+  'Done',
+  'Declined',
+];
+
+function getStatusBadgeStyle(status) {
+  switch (status) {
+    case 'Planned':
+      return {
+        backgroundColor: 'rgba(59, 130, 246, 0.12)',
+        borderColor: 'rgba(59, 130, 246, 0.32)',
+        color: '#3b82f6',
+      };
+    case 'In progress':
+      return {
+        backgroundColor: 'var(--heat-soft)',
+        borderColor: 'var(--heat-border)',
+        color: 'var(--heat-500)',
+      };
+    case 'Done':
+      return {
+        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+        borderColor: 'rgba(16, 185, 129, 0.32)',
+        color: '#10b981',
+      };
+    case 'Declined':
+      return {
+        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+        borderColor: 'rgba(239, 68, 68, 0.28)',
+        color: '#ef4444',
+      };
+    default:
+      return {
+        borderColor: 'var(--border-input)',
+        color: 'var(--text-secondary)',
+      };
+  }
+}
 
 export function BoardView({
   slug,
@@ -23,6 +72,7 @@ export function BoardView({
   workspace,
   onRequireAuth,
   onSignOut,
+  onOpenTeam,
 }) {
   const [board, setBoard] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -38,7 +88,17 @@ export function BoardView({
   const [commentBody, setCommentBody] = useState('');
   const [commenting, setCommenting] = useState(false);
 
+  // Admin panel state (Oishi: FDBK-04, FDBK-07)
+  const [draftStatus, setDraftStatus] = useState('Under review');
+  const [draftNote, setDraftNote] = useState('');
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
+  const [adminMessage, setAdminMessage] = useState('');
+
   const isBoardMember = Boolean(user && workspace && workspace.slug === slug);
+  const isOwner = isBoardMember && user?.role === 'Owner';
+  const isAdmin =
+    isBoardMember && (user?.role === 'Owner' || user?.role === 'Admin');
 
   async function loadBoard() {
     setLoading(true);
@@ -55,6 +115,10 @@ export function BoardView({
   }
 
   useEffect(() => {
+    setSelectedPost(null);
+    setDraftStatus('Under review');
+    setDraftNote('');
+    setAdminMessage('');
     loadBoard();
   }, [slug, user?.id]);
 
@@ -103,11 +167,84 @@ export function BoardView({
   }
 
   async function openPost(postId) {
+    setAdminMessage('');
+    setError('');
     try {
       const data = await fetchPostDetail(slug, postId);
       setSelectedPost(data.post);
+      setDraftStatus(data.post.status || 'Under review');
+      setDraftNote(data.post.status_note || '');
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function handleSaveStatus(e) {
+    e.preventDefault();
+    if (!selectedPost || !isAdmin) return;
+    setSavingStatus(true);
+    setError('');
+    setAdminMessage('');
+    try {
+      const updated = await updatePostStatus(slug, selectedPost.id, {
+        status: draftStatus,
+        status_note: draftNote,
+      });
+      setSelectedPost((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: updated.status,
+              status_note: updated.status_note,
+            }
+          : prev
+      );
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === selectedPost.id
+            ? {
+                ...p,
+                status: updated.status,
+                status_note: updated.status_note,
+              }
+            : p
+        )
+      );
+      setDraftNote(updated.status_note || '');
+      setAdminMessage(`Status saved as "${updated.status}".`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingStatus(false);
+    }
+  }
+
+  async function handleToggleVisibility(postId, nextHidden) {
+    if (!isAdmin) return;
+    setTogglingVisibility(true);
+    setError('');
+    setAdminMessage('');
+    try {
+      const updated = await setPostVisibility(slug, postId, nextHidden);
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId ? { ...p, is_hidden: updated.is_hidden } : p
+        )
+      );
+      if (selectedPost?.id === postId) {
+        setSelectedPost((prev) =>
+          prev ? { ...prev, is_hidden: updated.is_hidden } : prev
+        );
+        setAdminMessage(
+          updated.is_hidden
+            ? 'Post hidden from the board, roadmap, and public API.'
+            : 'Post is visible again on the board.'
+        );
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTogglingVisibility(false);
     }
   }
 
@@ -176,9 +313,23 @@ export function BoardView({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {isBoardMember ? (
             <>
+              {isOwner && onOpenTeam && (
+                <button
+                  type="button"
+                  onClick={onOpenTeam}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium cursor-pointer"
+                  style={{
+                    borderColor: 'var(--border-input)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Team
+                </button>
+              )}
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
@@ -301,16 +452,28 @@ export function BoardView({
             }}
           >
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <span
-                  className="font-mono-tech inline-block rounded-full border px-2 py-0.5 text-[10px] uppercase"
-                  style={{
-                    borderColor: 'var(--border-input)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {selectedPost.status}
-                </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="font-mono-tech inline-block rounded-full border px-2 py-0.5 text-[10px] uppercase"
+                    style={getStatusBadgeStyle(selectedPost.status)}
+                  >
+                    {selectedPost.status}
+                  </span>
+                  {selectedPost.is_hidden && (
+                    <span
+                      className="font-mono-tech inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] uppercase"
+                      style={{
+                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                        borderColor: 'rgba(239, 68, 68, 0.3)',
+                        color: '#ef4444',
+                      }}
+                    >
+                      <EyeOff className="h-2.5 w-2.5" />
+                      Hidden
+                    </span>
+                  )}
+                </div>
                 <h2
                   className="mt-2 text-lg font-semibold"
                   style={{ color: 'var(--text-primary)' }}
@@ -324,6 +487,25 @@ export function BoardView({
                   >
                     {selectedPost.description}
                   </p>
+                )}
+                {selectedPost.status_note && (
+                  <div
+                    className="mt-3 rounded-lg border px-3 py-2 text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-input)',
+                    }}
+                  >
+                    <span
+                      className="font-mono-tech mr-1.5 text-[10px] uppercase"
+                      style={{ color: 'var(--heat-500)' }}
+                    >
+                      Note:
+                    </span>
+                    <span style={{ color: 'var(--text-secondary)' }}>
+                      {selectedPost.status_note}
+                    </span>
+                  </div>
                 )}
               </div>
 
@@ -348,6 +530,148 @@ export function BoardView({
                 <span>{selectedPost.vote_count}</span>
               </motion.button>
             </div>
+
+            {/* Admin Panel (Oishi: FDBK-04, FDBK-07) */}
+            {isAdmin && (
+              <div
+                className="mt-5 rounded-xl border p-4"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--heat-border)',
+                }}
+              >
+                <div className="mb-3 flex items-center gap-2">
+                  <Shield className="h-3.5 w-3.5 text-[#fa5d19]" />
+                  <h3
+                    className="font-mono-tech text-[11px] font-medium uppercase tracking-wider"
+                    style={{ color: 'var(--heat-500)' }}
+                  >
+                    Admin Panel
+                  </h3>
+                </div>
+
+                <form onSubmit={handleSaveStatus} className="space-y-3">
+                  <div>
+                    <p
+                      className="mb-1.5 text-xs font-medium"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Status
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {POST_STATUSES.map((statusOption) => {
+                        const active = draftStatus === statusOption;
+                        return (
+                          <button
+                            key={statusOption}
+                            type="button"
+                            onClick={() => setDraftStatus(statusOption)}
+                            className="rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer"
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: '#fa5d19',
+                                    borderColor: '#fa5d19',
+                                    color: '#ffffff',
+                                  }
+                                : {
+                                    backgroundColor: 'var(--bg-input)',
+                                    borderColor: 'var(--border-input)',
+                                    color: 'var(--text-secondary)',
+                                  }
+                            }
+                          >
+                            {statusOption}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="status-note"
+                      className="mb-1.5 block text-xs font-medium"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Public note
+                    </label>
+                    <input
+                      id="status-note"
+                      type="text"
+                      maxLength={280}
+                      value={draftNote}
+                      onChange={(e) => setDraftNote(e.target.value)}
+                      placeholder="e.g. Coming in January."
+                      className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#fa5d19]"
+                      style={{
+                        backgroundColor: 'var(--bg-input)',
+                        borderColor: 'var(--border-input)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                  </div>
+
+                  {adminMessage && (
+                    <div
+                      className="flex items-center gap-1.5 text-xs"
+                      style={{ color: '#10b981' }}
+                      role="status"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>{adminMessage}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={savingStatus}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#fa5d19] px-4 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+                    >
+                      {savingStatus && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      {savingStatus ? 'Saving...' : 'Save status'}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={togglingVisibility}
+                      onClick={() =>
+                        handleToggleVisibility(
+                          selectedPost.id,
+                          !selectedPost.is_hidden
+                        )
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium disabled:opacity-60 cursor-pointer"
+                      style={{
+                        borderColor: selectedPost.is_hidden
+                          ? 'rgba(16, 185, 129, 0.35)'
+                          : 'rgba(239, 68, 68, 0.35)',
+                        color: selectedPost.is_hidden ? '#10b981' : '#ef4444',
+                      }}
+                    >
+                      {selectedPost.is_hidden ? (
+                        <Eye className="h-3.5 w-3.5" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      )}
+                      {selectedPost.is_hidden
+                        ? 'Unhide this post'
+                        : 'Hide this post'}
+                    </button>
+                  </div>
+                </form>
+
+                <p
+                  className="mt-3 text-[11px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Only Admins see this panel. The server refuses these actions from anyone else.
+                </p>
+              </div>
+            )}
 
             {/* Comments (oldest first) */}
             <div
@@ -433,10 +757,14 @@ export function BoardView({
             posts.map((post) => (
               <div
                 key={post.id}
-                className="flex items-center justify-between gap-4 rounded-xl border p-4 transition-colors"
+                className={`flex items-center justify-between gap-4 rounded-xl border p-4 transition-colors ${
+                  post.is_hidden ? 'opacity-75' : ''
+                }`}
                 style={{
                   backgroundColor: 'var(--bg-input)',
-                  borderColor: 'var(--border-input)',
+                  borderColor: post.is_hidden
+                    ? 'rgba(239, 68, 68, 0.35)'
+                    : 'var(--border-input)',
                 }}
               >
                 <button
@@ -444,16 +772,26 @@ export function BoardView({
                   onClick={() => openPost(post.id)}
                   className="min-w-0 flex-1 text-left cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className="font-mono-tech rounded-full border px-2 py-0.5 text-[10px] uppercase"
-                      style={{
-                        borderColor: 'var(--border-input)',
-                        color: 'var(--text-secondary)',
-                      }}
+                      style={getStatusBadgeStyle(post.status)}
                     >
                       {post.status}
                     </span>
+                    {post.is_hidden && (
+                      <span
+                        className="font-mono-tech inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] uppercase"
+                        style={{
+                          backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                          borderColor: 'rgba(239, 68, 68, 0.3)',
+                          color: '#ef4444',
+                        }}
+                      >
+                        <EyeOff className="h-2.5 w-2.5" />
+                        Hidden
+                      </span>
+                    )}
                     <span
                       className="inline-flex items-center gap-1 text-xs"
                       style={{ color: 'var(--text-muted)' }}
@@ -468,28 +806,52 @@ export function BoardView({
                   >
                     {post.title}
                   </h3>
+                  {post.status_note && (
+                    <p
+                      className="mt-1 truncate text-xs"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {post.status_note}
+                    </p>
+                  )}
                 </button>
 
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.94 }}
-                  onClick={() => handleVote(post.id)}
-                  className="flex min-w-[48px] flex-col items-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
-                  style={{
-                    backgroundColor: post.viewer_has_voted
-                      ? 'var(--heat-soft)'
-                      : 'var(--bg-canvas)',
-                    borderColor: post.viewer_has_voted
-                      ? 'var(--heat-border)'
-                      : 'var(--border-input)',
-                    color: post.viewer_has_voted
-                      ? 'var(--heat-500)'
-                      : 'var(--text-primary)',
-                  }}
-                >
-                  <ChevronUp className="h-3.5 w-3.5" />
-                  <span>{post.vote_count}</span>
-                </motion.button>
+                {post.is_hidden && isAdmin ? (
+                  <button
+                    type="button"
+                    disabled={togglingVisibility}
+                    onClick={() => handleToggleVisibility(post.id, false)}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-medium cursor-pointer"
+                    style={{
+                      borderColor: 'rgba(16, 185, 129, 0.35)',
+                      color: '#10b981',
+                    }}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Unhide
+                  </button>
+                ) : (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.94 }}
+                    onClick={() => handleVote(post.id)}
+                    className="flex min-w-[48px] flex-col items-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: post.viewer_has_voted
+                        ? 'var(--heat-soft)'
+                        : 'var(--bg-canvas)',
+                      borderColor: post.viewer_has_voted
+                        ? 'var(--heat-border)'
+                        : 'var(--border-input)',
+                      color: post.viewer_has_voted
+                        ? 'var(--heat-500)'
+                        : 'var(--text-primary)',
+                    }}
+                  >
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    <span>{post.vote_count}</span>
+                  </motion.button>
+                )}
               </div>
             ))
           )}
