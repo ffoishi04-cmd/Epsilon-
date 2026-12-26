@@ -8,16 +8,25 @@ import {
   verifyPassword,
 } from './lib/auth.js';
 import {
+  canManageAdmins,
+  canManagePosts,
+  validateStatusUpdate,
+} from './lib/status.js';
+import {
   addComment,
   createBoardUser,
   createPost,
+  createWorkspaceAdmin,
   createWorkspaceWithOwner,
   findUserById,
   findUserForSignin,
   findWorkspaceBySlug,
   getPostWithComments,
   listBoardPosts,
+  listWorkspaceTeam,
+  setPostHidden,
   toggleVote,
+  updatePostStatus,
 } from './db/store.js';
 
 export function createApp() {
@@ -37,6 +46,18 @@ export function createApp() {
     if (!user) return null;
     const { password_hash: _, ...safe } = user;
     return safe;
+  }
+
+  // Re-check role & workspace_id against the DB so stale/demoted/deleted tokens cannot act.
+  async function resolveLiveSession(req) {
+    if (!req.auth?.userId) return null;
+    const found = await findUserById(req.auth.userId);
+    if (!found?.user) return null;
+    return {
+      userId: found.user.id,
+      workspaceId: found.user.workspace_id,
+      role: found.user.role,
+    };
   }
 
   app.get('/api/health', (req, res) => {
@@ -190,11 +211,16 @@ export function createApp() {
         return res.status(404).json({ error: 'Board not found.' });
       }
 
-      const viewerUserId =
-        req.auth && req.auth.workspaceId === workspace.id ? req.auth.userId : null;
+      const liveAuth = await resolveLiveSession(req);
+      const isSameWorkspace = Boolean(
+        liveAuth && liveAuth.workspaceId === workspace.id
+      );
+      const viewerUserId = isSameWorkspace ? liveAuth.userId : null;
+      const includeHidden = isSameWorkspace && canManagePosts(liveAuth.role);
       const posts = await listBoardPosts({
         workspaceId: workspace.id,
         viewerUserId,
+        includeHidden,
       });
 
       return res.json({ workspace, posts });
@@ -235,13 +261,18 @@ export function createApp() {
         return res.status(404).json({ error: 'Board not found.' });
       }
 
-      const viewerUserId =
-        req.auth && req.auth.workspaceId === workspace.id ? req.auth.userId : null;
+      const liveAuth = await resolveLiveSession(req);
+      const isSameWorkspace = Boolean(
+        liveAuth && liveAuth.workspaceId === workspace.id
+      );
+      const viewerUserId = isSameWorkspace ? liveAuth.userId : null;
+      const includeHidden = isSameWorkspace && canManagePosts(liveAuth.role);
 
       const post = await getPostWithComments({
         workspaceId: workspace.id,
         postId: req.params.postId,
         viewerUserId,
+        includeHidden,
       });
 
       if (!post) {
@@ -305,6 +336,168 @@ export function createApp() {
       return res.status(500).json({ error: err.message });
     }
   });
+
+  // Oishi: BASE-05 (Team management — Owner only)
+  app.get('/api/b/:slug/team', requireAuth, async (req, res) => {
+    try {
+      const liveAuth = await resolveLiveSession(req);
+      if (!liveAuth) {
+        return res.status(401).json({ error: 'Log in required.' });
+      }
+
+      const workspace = await findWorkspaceBySlug(req.params.slug);
+      if (!workspace || workspace.id !== liveAuth.workspaceId) {
+        return res.status(404).json({ error: 'Board not found.' });
+      }
+      if (!canManageAdmins(liveAuth.role)) {
+        return res
+          .status(403)
+          .json({ error: 'Only the workspace Owner can manage Admins.' });
+      }
+
+      const members = await listWorkspaceTeam({
+        workspaceId: liveAuth.workspaceId,
+      });
+      return res.json({ workspace, members });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/b/:slug/admins', requireAuth, async (req, res) => {
+    try {
+      const liveAuth = await resolveLiveSession(req);
+      if (!liveAuth) {
+        return res.status(401).json({ error: 'Log in required.' });
+      }
+
+      const workspace = await findWorkspaceBySlug(req.params.slug);
+      if (!workspace || workspace.id !== liveAuth.workspaceId) {
+        return res.status(404).json({ error: 'Board not found.' });
+      }
+      if (!canManageAdmins(liveAuth.role)) {
+        return res
+          .status(403)
+          .json({ error: 'Only the workspace Owner can add Admins.' });
+      }
+
+      const { name, email, password } = req.body ?? {};
+      const cleanName = typeof name === 'string' ? name.trim() : '';
+      const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+
+      if (!cleanName) {
+        return res.status(400).json({ error: 'Admin name is required.' });
+      }
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        return res.status(400).json({ error: 'Please enter a valid email address.' });
+      }
+      if (typeof password !== 'string' || password.length < 6) {
+        return res
+          .status(400)
+          .json({ error: 'Password must be at least 6 characters.' });
+      }
+
+      const user = await createWorkspaceAdmin({
+        workspaceId: liveAuth.workspaceId,
+        name: cleanName,
+        email: cleanEmail,
+        passwordHash: hashPassword(password),
+      });
+
+      return res.status(201).json({ member: sanitizeUser(user) });
+    } catch (err) {
+      return res.status(err.status || 500).json({ error: err.message });
+    }
+  });
+
+  // Oishi: FDBK-04 (Update post status & public note — Owner or Admin only)
+  app.patch(
+    '/api/b/:slug/posts/:postId/status',
+    requireAuth,
+    async (req, res) => {
+      try {
+        const liveAuth = await resolveLiveSession(req);
+        if (!liveAuth) {
+          return res.status(401).json({ error: 'Log in required.' });
+        }
+
+        const workspace = await findWorkspaceBySlug(req.params.slug);
+        if (!workspace || workspace.id !== liveAuth.workspaceId) {
+          return res.status(404).json({ error: 'Post not found.' });
+        }
+        if (!canManagePosts(liveAuth.role)) {
+          return res
+            .status(403)
+            .json({ error: 'Only Admins can change a post status.' });
+        }
+
+        const validated = validateStatusUpdate(req.body ?? {});
+        if (validated.error) {
+          return res.status(400).json({ error: validated.error });
+        }
+
+        const post = await updatePostStatus({
+          workspaceId: liveAuth.workspaceId,
+          postId: req.params.postId,
+          status: validated.status,
+          statusNote: validated.status_note,
+        });
+
+        if (!post) {
+          return res.status(404).json({ error: 'Post not found.' });
+        }
+
+        return res.json({ post });
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    }
+  );
+
+  // Oishi: FDBK-07 (Soft hide / unhide post — Owner or Admin only)
+  app.patch(
+    '/api/b/:slug/posts/:postId/visibility',
+    requireAuth,
+    async (req, res) => {
+      try {
+        const liveAuth = await resolveLiveSession(req);
+        if (!liveAuth) {
+          return res.status(401).json({ error: 'Log in required.' });
+        }
+
+        const workspace = await findWorkspaceBySlug(req.params.slug);
+        if (!workspace || workspace.id !== liveAuth.workspaceId) {
+          return res.status(404).json({ error: 'Post not found.' });
+        }
+        if (!canManagePosts(liveAuth.role)) {
+          return res
+            .status(403)
+            .json({ error: 'Only Admins can hide or unhide posts.' });
+        }
+
+        const { is_hidden: isHidden } = req.body ?? {};
+        if (typeof isHidden !== 'boolean') {
+          return res
+            .status(400)
+            .json({ error: 'is_hidden must be true or false.' });
+        }
+
+        const post = await setPostHidden({
+          workspaceId: liveAuth.workspaceId,
+          postId: req.params.postId,
+          isHidden,
+        });
+
+        if (!post) {
+          return res.status(404).json({ error: 'Post not found.' });
+        }
+
+        return res.json({ post });
+      } catch (err) {
+        return res.status(500).json({ error: err.message });
+      }
+    }
+  );
 
   return app;
 }

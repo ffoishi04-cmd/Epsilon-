@@ -130,3 +130,51 @@ export async function addPostComment(slug, postId, body) {
   if (!res.ok) throw new Error(data.error || 'Could not post comment.');
   return data.comment;
 }
+
+export async function fetchTeam(slug) {
+  const res = await fetch(`/api/b/${encodeURIComponent(slug)}/team`, {
+    headers: authHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not load team.');
+  return data;
+}
+
+export async function addBoardAdmin(slug, { name, email, password }) {
+  const res = await fetch(`/api/b/${encodeURIComponent(slug)}/admins`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ name, email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not add admin.');
+  return data.member;
+}
+
+export async function updatePostStatus(slug, postId, { status, status_note }) {
+  const res = await fetch(
+    `/api/b/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/status`,
+    {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ status, status_note }),
+    }
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not update status.');
+  return data.post;
+}
+
+export async function setPostVisibility(slug, postId, isHidden) {
+  const res = await fetch(
+    `/api/b/${encodeURIComponent(slug)}/posts/${encodeURIComponent(postId)}/visibility`,
+    {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ is_hidden: isHidden }),
+    }
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not update post visibility.');
+  return data.post;
+}

@@ -246,14 +246,24 @@ export async function findUserById(userId) {
   return { user: safeUser, workspace };
 }
 
-export async function listBoardPosts({ workspaceId, viewerUserId }) {
+export async function listBoardPosts({
+  workspaceId,
+  viewerUserId,
+  includeHidden = false,
+}) {
   if (isSupabaseDbEnabled) {
-    const { data: posts, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from('posts')
-      .select('id, title, description, status, status_note, created_at, author_id')
-      .eq('workspace_id', workspaceId)
-      .eq('is_hidden', false)
-      .order('created_at', { ascending: false });
+      .select(
+        'id, title, description, status, status_note, is_hidden, created_at, author_id'
+      )
+      .eq('workspace_id', workspaceId);
+    if (!includeHidden) {
+      query = query.eq('is_hidden', false);
+    }
+    const { data: posts, error } = await query.order('created_at', {
+      ascending: false,
+    });
     if (error) throw new Error(error.message);
     if (!posts.length) return [];
 
@@ -265,14 +275,17 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
         supabaseAdmin
           .from('votes')
           .select('post_id, user_id')
+          .eq('workspace_id', workspaceId)
           .in('post_id', postIds),
         supabaseAdmin
           .from('comments')
           .select('post_id')
+          .eq('workspace_id', workspaceId)
           .in('post_id', postIds),
         supabaseAdmin
           .from('users')
           .select('id, name, role')
+          .eq('workspace_id', workspaceId)
           .in('id', authorIds),
       ]);
 
@@ -289,22 +302,30 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
       commentCounts.set(c.post_id, (commentCounts.get(c.post_id) || 0) + 1);
     }
 
-    return posts.map((p) => ({
-      id: p.id,
-      title: p.title,
-      description: p.description,
-      status: p.status,
-      status_note: p.status_note,
-      created_at: p.created_at,
-      author: authorMap.get(p.author_id) || { name: 'Member', role: 'User' },
-      vote_count: voteCounts.get(p.id) || 0,
-      comment_count: commentCounts.get(p.id) || 0,
-      viewer_has_voted: viewerVoted.has(p.id),
-    }));
+    return posts.map((p) => {
+      const item = {
+        id: p.id,
+        title: p.title,
+        description: p.description,
+        status: p.status,
+        status_note: p.status_note,
+        created_at: p.created_at,
+        author: authorMap.get(p.author_id) || { name: 'Member', role: 'User' },
+        vote_count: voteCounts.get(p.id) || 0,
+        comment_count: commentCounts.get(p.id) || 0,
+        viewer_has_voted: viewerVoted.has(p.id),
+      };
+      if (includeHidden) {
+        item.is_hidden = Boolean(p.is_hidden);
+      }
+      return item;
+    });
   }
 
   const posts = mem.posts
-    .filter((p) => p.workspace_id === workspaceId && !p.is_hidden)
+    .filter(
+      (p) => p.workspace_id === workspaceId && (includeHidden || !p.is_hidden)
+    )
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 
   const authorMap = new Map(
@@ -314,9 +335,13 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
   );
 
   return posts.map((p) => {
-    const postVotes = mem.votes.filter((v) => v.post_id === p.id);
-    const postComments = mem.comments.filter((c) => c.post_id === p.id);
-    return {
+    const postVotes = mem.votes.filter(
+      (v) => v.workspace_id === workspaceId && v.post_id === p.id
+    );
+    const postComments = mem.comments.filter(
+      (c) => c.workspace_id === workspaceId && c.post_id === p.id
+    );
+    const item = {
       id: p.id,
       title: p.title,
       description: p.description,
@@ -330,6 +355,10 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
         viewerUserId && postVotes.some((v) => v.user_id === viewerUserId)
       ),
     };
+    if (includeHidden) {
+      item.is_hidden = Boolean(p.is_hidden);
+    }
+    return item;
   });
 }
 
@@ -385,28 +414,43 @@ export async function createPost({ workspaceId, authorId, title, description }) 
   };
 }
 
-export async function getPostWithComments({ workspaceId, postId, viewerUserId }) {
+export async function getPostWithComments({
+  workspaceId,
+  postId,
+  viewerUserId,
+  includeHidden = false,
+}) {
   if (isSupabaseDbEnabled) {
-    const { data: post, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from('posts')
-      .select('id, title, description, status, status_note, created_at, author_id')
+      .select(
+        'id, title, description, status, status_note, is_hidden, created_at, author_id'
+      )
       .eq('id', postId)
-      .eq('workspace_id', workspaceId)
-      .eq('is_hidden', false)
-      .maybeSingle();
+      .eq('workspace_id', workspaceId);
+    if (!includeHidden) {
+      query = query.eq('is_hidden', false);
+    }
+    const { data: post, error } = await query.maybeSingle();
     if (error || !post) return null;
 
     const [{ data: votes }, { data: comments }, { data: author }] =
       await Promise.all([
-        supabaseAdmin.from('votes').select('user_id').eq('post_id', post.id),
+        supabaseAdmin
+          .from('votes')
+          .select('user_id')
+          .eq('workspace_id', workspaceId)
+          .eq('post_id', post.id),
         supabaseAdmin
           .from('comments')
           .select('id, body, created_at, user_id')
+          .eq('workspace_id', workspaceId)
           .eq('post_id', post.id)
           .order('created_at', { ascending: true }),
         supabaseAdmin
           .from('users')
           .select('id, name, role')
+          .eq('workspace_id', workspaceId)
           .eq('id', post.author_id)
           .maybeSingle(),
       ]);
@@ -416,11 +460,12 @@ export async function getPostWithComments({ workspaceId, postId, viewerUserId })
       ? await supabaseAdmin
           .from('users')
           .select('id, name, role')
+          .eq('workspace_id', workspaceId)
           .in('id', commentUserIds)
       : { data: [] };
     const userMap = new Map((commentUsers || []).map((u) => [u.id, u]));
 
-    return {
+    const result = {
       id: post.id,
       title: post.title,
       description: post.description,
@@ -439,20 +484,31 @@ export async function getPostWithComments({ workspaceId, postId, viewerUserId })
         author: userMap.get(c.user_id) || { name: 'Member', role: 'User' },
       })),
     };
+    if (includeHidden) {
+      result.is_hidden = Boolean(post.is_hidden);
+    }
+    return result;
   }
 
   const post = mem.posts.find(
-    (p) => p.id === postId && p.workspace_id === workspaceId && !p.is_hidden
+    (p) =>
+      p.id === postId &&
+      p.workspace_id === workspaceId &&
+      (includeHidden || !p.is_hidden)
   );
   if (!post) return null;
 
-  const votes = mem.votes.filter((v) => v.post_id === post.id);
+  const votes = mem.votes.filter(
+    (v) => v.workspace_id === workspaceId && v.post_id === post.id
+  );
   const comments = mem.comments
-    .filter((c) => c.post_id === post.id)
+    .filter((c) => c.workspace_id === workspaceId && c.post_id === post.id)
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const author = mem.users.find((u) => u.id === post.author_id);
+  const author = mem.users.find(
+    (u) => u.workspace_id === workspaceId && u.id === post.author_id
+  );
 
-  return {
+  const result = {
     id: post.id,
     title: post.title,
     description: post.description,
@@ -465,7 +521,9 @@ export async function getPostWithComments({ workspaceId, postId, viewerUserId })
       viewerUserId && votes.some((v) => v.user_id === viewerUserId)
     ),
     comments: comments.map((c) => {
-      const cu = mem.users.find((u) => u.id === c.user_id);
+      const cu = mem.users.find(
+        (u) => u.workspace_id === workspaceId && u.id === c.user_id
+      );
       return {
         id: c.id,
         body: c.body,
@@ -474,6 +532,10 @@ export async function getPostWithComments({ workspaceId, postId, viewerUserId })
       };
     }),
   };
+  if (includeHidden) {
+    result.is_hidden = Boolean(post.is_hidden);
+  }
+  return result;
 }
 
 export async function toggleVote({ workspaceId, postId, userId }) {
@@ -599,6 +661,186 @@ export async function addComment({ workspaceId, postId, userId, body }) {
     body: comment.body,
     created_at: comment.created_at,
     author: author ? { id: author.id, name: author.name, role: author.role } : null,
+  };
+}
+
+export async function createWorkspaceAdmin({
+  workspaceId,
+  name,
+  email,
+  passwordHash,
+}) {
+  const cleanEmail = email.trim().toLowerCase();
+
+  if (isSupabaseDbEnabled) {
+    const { data: existing } = await supabaseAdmin
+      .from('users')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('email', cleanEmail)
+      .maybeSingle();
+    if (existing) {
+      const err = new Error('An account with this email already exists on this board.');
+      err.status = 409;
+      throw err;
+    }
+
+    const { data: user, error } = await supabaseAdmin
+      .from('users')
+      .insert({
+        workspace_id: workspaceId,
+        name: name.trim(),
+        email: cleanEmail,
+        password_hash: passwordHash,
+        role: 'Admin',
+      })
+      .select('id, workspace_id, name, email, role, created_at')
+      .single();
+    if (error) {
+      if (error.code === '23505') {
+        const err = new Error('An account with this email already exists on this board.');
+        err.status = 409;
+        throw err;
+      }
+      throw new Error(error.message);
+    }
+
+    return user;
+  }
+
+  if (
+    mem.users.some(
+      (u) => u.workspace_id === workspaceId && u.email === cleanEmail
+    )
+  ) {
+    const err = new Error('An account with this email already exists on this board.');
+    err.status = 409;
+    throw err;
+  }
+
+  const user = {
+    id: crypto.randomUUID(),
+    workspace_id: workspaceId,
+    name: name.trim(),
+    email: cleanEmail,
+    password_hash: passwordHash,
+    role: 'Admin',
+    created_at: new Date().toISOString(),
+  };
+  mem.users.push(user);
+
+  const { password_hash: _, ...safeUser } = user;
+  return safeUser;
+}
+
+export async function listWorkspaceTeam({ workspaceId }) {
+  if (isSupabaseDbEnabled) {
+    const { data, error } = await supabaseAdmin
+      .from('users')
+      .select('id, workspace_id, name, email, role, created_at')
+      .eq('workspace_id', workspaceId)
+      .in('role', ['Owner', 'Admin'])
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+
+    return (data || []).sort((a, b) => {
+      if (a.role === b.role) return a.created_at.localeCompare(b.created_at);
+      return a.role === 'Owner' ? -1 : 1;
+    });
+  }
+
+  return mem.users
+    .filter(
+      (u) =>
+        u.workspace_id === workspaceId &&
+        (u.role === 'Owner' || u.role === 'Admin')
+    )
+    .sort((a, b) => {
+      if (a.role === b.role) return a.created_at.localeCompare(b.created_at);
+      return a.role === 'Owner' ? -1 : 1;
+    })
+    .map(({ password_hash: _, ...safe }) => safe);
+}
+
+export async function updatePostStatus({
+  workspaceId,
+  postId,
+  status,
+  statusNote,
+}) {
+  if (isSupabaseDbEnabled) {
+    const patch = { status };
+    if (statusNote !== undefined) {
+      patch.status_note = statusNote;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('posts')
+      .update(patch)
+      .eq('id', postId)
+      .eq('workspace_id', workspaceId)
+      .select('id, title, description, status, status_note, is_hidden, created_at')
+      .maybeSingle();
+    if (error) {
+      if (error.code === '22P02') return null;
+      throw new Error(error.message);
+    }
+    return data;
+  }
+
+  const post = mem.posts.find(
+    (p) => p.id === postId && p.workspace_id === workspaceId
+  );
+  if (!post) return null;
+
+  post.status = status;
+  if (statusNote !== undefined) {
+    post.status_note = statusNote;
+  }
+
+  return {
+    id: post.id,
+    title: post.title,
+    description: post.description,
+    status: post.status,
+    status_note: post.status_note,
+    is_hidden: Boolean(post.is_hidden),
+    created_at: post.created_at,
+  };
+}
+
+export async function setPostHidden({ workspaceId, postId, isHidden }) {
+  if (isSupabaseDbEnabled) {
+    const { data, error } = await supabaseAdmin
+      .from('posts')
+      .update({ is_hidden: Boolean(isHidden) })
+      .eq('id', postId)
+      .eq('workspace_id', workspaceId)
+      .select('id, title, description, status, status_note, is_hidden, created_at')
+      .maybeSingle();
+    if (error) {
+      if (error.code === '22P02') return null;
+      throw new Error(error.message);
+    }
+    return data;
+  }
+
+  const post = mem.posts.find(
+    (p) => p.id === postId && p.workspace_id === workspaceId
+  );
+  if (!post) return null;
+
+  // Soft-hide only: nothing is deleted so an Admin can unhide it later.
+  post.is_hidden = Boolean(isHidden);
+
+  return {
+    id: post.id,
+    title: post.title,
+    description: post.description,
+    status: post.status,
+    status_note: post.status_note,
+    is_hidden: Boolean(post.is_hidden),
+    created_at: post.created_at,
   };
 }
 
