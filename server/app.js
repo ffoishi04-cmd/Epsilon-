@@ -8,6 +8,7 @@ import {
   verifyPassword,
 } from './lib/auth.js';
 import {
+  VALID_STATUSES,
   addComment,
   createBoardUser,
   createPost,
@@ -16,6 +17,7 @@ import {
   findUserForSignin,
   findWorkspaceBySlug,
   getPostWithComments,
+  getRoadmapColumns,
   listBoardPosts,
   toggleVote,
 } from './db/store.js';
@@ -190,14 +192,43 @@ export function createApp() {
         return res.status(404).json({ error: 'Board not found.' });
       }
 
+      const sort = req.query.sort === 'newest' ? 'newest' : 'votes';
+      const rawStatus = typeof req.query.status === 'string' ? req.query.status : '';
+      const status =
+        rawStatus && rawStatus !== 'all' && VALID_STATUSES.includes(rawStatus)
+          ? rawStatus
+          : null;
+
       const viewerUserId =
         req.auth && req.auth.workspaceId === workspace.id ? req.auth.userId : null;
       const posts = await listBoardPosts({
         workspaceId: workspace.id,
         viewerUserId,
+        sort,
+        status,
       });
 
-      return res.json({ workspace, posts });
+      return res.json({ workspace, posts, sort, status: status || 'all' });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/b/:slug/roadmap', optionalAuth, async (req, res) => {
+    try {
+      const workspace = await findWorkspaceBySlug(req.params.slug);
+      if (!workspace) {
+        return res.status(404).json({ error: 'Board not found.' });
+      }
+
+      const viewerUserId =
+        req.auth && req.auth.workspaceId === workspace.id ? req.auth.userId : null;
+      const columns = await getRoadmapColumns({
+        workspaceId: workspace.id,
+        viewerUserId,
+      });
+
+      return res.json({ workspace, columns });
     } catch (err) {
       return res.status(500).json({ error: err.message });
     }
