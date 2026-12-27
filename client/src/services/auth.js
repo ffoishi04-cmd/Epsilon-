@@ -77,12 +77,26 @@ export async function signOut() {
   clearStoredToken();
 }
 
-export async function fetchBoard(slug) {
-  const res = await fetch(`/api/b/${encodeURIComponent(slug)}`, {
+export async function fetchBoard(slug, { sort = 'votes', status = 'all' } = {}) {
+  const params = new URLSearchParams();
+  if (sort) params.set('sort', sort);
+  if (status && status !== 'all') params.set('status', status);
+  const qs = params.toString();
+  const res = await fetch(
+    `/api/b/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`,
+    { headers: authHeaders() }
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Board not found.');
+  return data;
+}
+
+export async function fetchRoadmap(slug) {
+  const res = await fetch(`/api/b/${encodeURIComponent(slug)}/roadmap`, {
     headers: authHeaders(),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Board not found.');
+  if (!res.ok) throw new Error(data.error || 'Roadmap not found.');
   return data;
 }
 

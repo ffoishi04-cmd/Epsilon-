@@ -246,14 +246,37 @@ export async function findUserById(userId) {
   return { user: safeUser, workspace };
 }
 
-export async function listBoardPosts({ workspaceId, viewerUserId }) {
+export const VALID_STATUSES = [
+  'Under review',
+  'Planned',
+  'In progress',
+  'Done',
+  'Declined',
+];
+
+export async function listBoardPosts({
+  workspaceId,
+  viewerUserId,
+  sort = 'votes',
+  status = null,
+}) {
+  const normalizedStatus =
+    status && VALID_STATUSES.includes(status) ? status : null;
+  const sortBy = sort === 'newest' ? 'newest' : 'votes';
+
   if (isSupabaseDbEnabled) {
-    const { data: posts, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from('posts')
       .select('id, title, description, status, status_note, created_at, author_id')
       .eq('workspace_id', workspaceId)
       .eq('is_hidden', false)
       .order('created_at', { ascending: false });
+
+    if (normalizedStatus) {
+      query = query.eq('status', normalizedStatus);
+    }
+
+    const { data: posts, error } = await query;
     if (error) throw new Error(error.message);
     if (!posts.length) return [];
 
@@ -265,14 +288,17 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
         supabaseAdmin
           .from('votes')
           .select('post_id, user_id')
+          .eq('workspace_id', workspaceId)
           .in('post_id', postIds),
         supabaseAdmin
           .from('comments')
           .select('post_id')
+          .eq('workspace_id', workspaceId)
           .in('post_id', postIds),
         supabaseAdmin
           .from('users')
           .select('id, name, role')
+          .eq('workspace_id', workspaceId)
           .in('id', authorIds),
       ]);
 
@@ -289,7 +315,7 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
       commentCounts.set(c.post_id, (commentCounts.get(c.post_id) || 0) + 1);
     }
 
-    return posts.map((p) => ({
+    const mapped = posts.map((p) => ({
       id: p.id,
       title: p.title,
       description: p.description,
@@ -301,11 +327,21 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
       comment_count: commentCounts.get(p.id) || 0,
       viewer_has_voted: viewerVoted.has(p.id),
     }));
+
+    return mapped.sort((a, b) => {
+      if (sortBy === 'votes' && b.vote_count !== a.vote_count) {
+        return b.vote_count - a.vote_count;
+      }
+      return b.created_at.localeCompare(a.created_at);
+    });
   }
 
-  const posts = mem.posts
-    .filter((p) => p.workspace_id === workspaceId && !p.is_hidden)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const posts = mem.posts.filter(
+    (p) =>
+      p.workspace_id === workspaceId &&
+      !p.is_hidden &&
+      (!normalizedStatus || p.status === normalizedStatus)
+  );
 
   const authorMap = new Map(
     mem.users
@@ -313,9 +349,13 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
       .map((u) => [u.id, { id: u.id, name: u.name, role: u.role }])
   );
 
-  return posts.map((p) => {
-    const postVotes = mem.votes.filter((v) => v.post_id === p.id);
-    const postComments = mem.comments.filter((c) => c.post_id === p.id);
+  const mapped = posts.map((p) => {
+    const postVotes = mem.votes.filter(
+      (v) => v.workspace_id === workspaceId && v.post_id === p.id
+    );
+    const postComments = mem.comments.filter(
+      (c) => c.workspace_id === workspaceId && c.post_id === p.id
+    );
     return {
       id: p.id,
       title: p.title,
@@ -331,6 +371,66 @@ export async function listBoardPosts({ workspaceId, viewerUserId }) {
       ),
     };
   });
+
+  return mapped.sort((a, b) => {
+    if (sortBy === 'votes' && b.vote_count !== a.vote_count) {
+      return b.vote_count - a.vote_count;
+    }
+    return b.created_at.localeCompare(a.created_at);
+  });
+}
+
+export async function getRoadmapColumns({ workspaceId, viewerUserId }) {
+  const posts = await listBoardPosts({
+    workspaceId,
+    viewerUserId,
+    sort: 'votes',
+  });
+
+  return {
+    planned: posts.filter((p) => p.status === 'Planned'),
+    in_progress: posts.filter((p) => p.status === 'In progress'),
+    done: posts.filter((p) => p.status === 'Done'),
+  };
+}
+
+// Internal store helper for seeding and tests (not exposed as an HTTP route).
+export async function updatePostMetaInternal({
+  workspaceId,
+  postId,
+  status,
+  statusNote,
+  isHidden,
+}) {
+  if (isSupabaseDbEnabled) {
+    const patch = {};
+    if (status && VALID_STATUSES.includes(status)) patch.status = status;
+    if (statusNote !== undefined) patch.status_note = statusNote;
+    if (typeof isHidden === 'boolean') patch.is_hidden = isHidden;
+    const { data, error } = await supabaseAdmin
+      .from('posts')
+      .update(patch)
+      .eq('id', postId)
+      .eq('workspace_id', workspaceId)
+      .select('id, status, status_note, is_hidden')
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  const post = mem.posts.find(
+    (p) => p.id === postId && p.workspace_id === workspaceId
+  );
+  if (!post) return null;
+  if (status && VALID_STATUSES.includes(status)) post.status = status;
+  if (statusNote !== undefined) post.status_note = statusNote;
+  if (typeof isHidden === 'boolean') post.is_hidden = isHidden;
+  return {
+    id: post.id,
+    status: post.status,
+    status_note: post.status_note,
+    is_hidden: post.is_hidden,
+  };
 }
 
 export async function createPost({ workspaceId, authorId, title, description }) {

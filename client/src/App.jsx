@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { BoardView } from './components/BoardView';
+import { RoadmapView } from './components/RoadmapView';
 import { LogoBox } from './components/LogoBox';
 import { ThemeToggle } from './components/ThemeToggle';
 import {
@@ -17,18 +18,42 @@ const EASE_OUT_EXPO = [0.22, 1, 0.36, 1];
 function parseRoute() {
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
-  const boardMatch = path.match(/^\/b\/([a-z0-9-]+)(?:\/(signin|signup))?/i);
 
+  const postMatch = path.match(/^\/b\/([a-z0-9-]+)\/posts\/([^/]+)\/?$/i);
+  if (postMatch) {
+    return {
+      kind: 'board',
+      slug: postMatch[1].toLowerCase(),
+      tab: 'post',
+      postId: decodeURIComponent(postMatch[2]),
+      authMode: null,
+    };
+  }
+
+  const subMatch = path.match(/^\/b\/([a-z0-9-]+)\/(roadmap)\/?$/i);
+  if (subMatch) {
+    return {
+      kind: 'board',
+      slug: subMatch[1].toLowerCase(),
+      tab: subMatch[2].toLowerCase(),
+      postId: null,
+      authMode: null,
+    };
+  }
+
+  const boardMatch = path.match(/^\/b\/([a-z0-9-]+)(?:\/(signin|signup))?\/?$/i);
   if (boardMatch) {
     const slug = boardMatch[1].toLowerCase();
     const sub = boardMatch[2]?.toLowerCase() || params.get('view');
     const authMode = sub === 'signup' || sub === 'signin' ? sub : null;
-    return { kind: 'board', slug, authMode };
+    return { kind: 'board', slug, tab: 'board', postId: null, authMode };
   }
 
   return {
     kind: 'auth',
     slug: null,
+    tab: null,
+    postId: null,
     authMode: params.get('view') === 'signup' ? 'signup' : 'signin',
   };
 }
@@ -57,13 +82,22 @@ function Crosshair({ className = '' }) {
   );
 }
 
-function GridBand({ children, className = '', withBottomLine = true, wide = false }) {
-  const colWidth = wide ? 'minmax(0,680px)' : 'minmax(0,430px)';
+function GridBand({
+  children,
+  className = '',
+  withBottomLine = true,
+  wide = false,
+  extraWide = false,
+}) {
+  const colWidth = extraWide
+    ? 'minmax(0,860px)'
+    : wide
+      ? 'minmax(0,680px)'
+      : 'minmax(0,430px)';
   return (
     <div
-      className={`relative grid w-full ${
-        withBottomLine ? 'border-b-[1.5px]' : ''
-      } ${className}`}
+      className={`relative grid w-full ${withBottomLine ? 'border-b-[1.5px]' : ''
+        } ${className}`}
       style={{
         borderColor: 'var(--line-grid)',
         gridTemplateColumns: `1fr ${colWidth} 1fr`,
@@ -165,12 +199,12 @@ export function App() {
         result =
           view === 'signup'
             ? await companySignUp({
-                companyName,
-                slug: slugInput,
-                name,
-                email,
-                password,
-              })
+              companyName,
+              slug: slugInput,
+              name,
+              email,
+              password,
+            })
             : await signInWithEmail({ email, password });
       }
 
@@ -194,6 +228,7 @@ export function App() {
   }
 
   const showBoard = route.kind === 'board' && !route.authMode;
+  const isRoadmap = showBoard && route.tab === 'roadmap';
   const isBoardAuth = route.kind === 'board' && Boolean(route.authMode);
 
   return (
@@ -211,31 +246,44 @@ export function App() {
         </div>
 
         {/* Band 1: Top Spacer */}
-        <GridBand wide={showBoard} className="h-14 sm:h-16" />
+        <GridBand wide={showBoard} extraWide={isRoadmap} className="h-14 sm:h-16" />
 
         {/* Band 2: Brand Logo with Pixel Animation */}
-        <GridBand wide={showBoard}>
+        <GridBand wide={showBoard} extraWide={isRoadmap}>
           <LogoBox theme={theme} />
         </GridBand>
 
         {checkingSession ? (
-          <GridBand wide={showBoard} withBottomLine={false} className="flex-1">
+          <GridBand wide={showBoard} extraWide={isRoadmap} withBottomLine={false} className="flex-1">
             <div className="flex items-center justify-center py-24">
               <Loader2 className="h-6 w-6 animate-spin text-[#fa5d19]" />
             </div>
           </GridBand>
         ) : showBoard ? (
           <>
-            <GridBand wide>
-              <BoardView
-                slug={route.slug}
-                user={user}
-                workspace={workspace}
-                onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
-                onSignOut={handleSignOut}
-              />
+            <GridBand wide extraWide={isRoadmap}>
+              {route.tab === 'roadmap' ? (
+                <RoadmapView
+                  slug={route.slug}
+                  user={user}
+                  workspace={workspace}
+                  onNavigate={navigate}
+                  onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
+                  onSignOut={handleSignOut}
+                />
+              ) : (
+                <BoardView
+                  slug={route.slug}
+                  postId={route.postId}
+                  user={user}
+                  workspace={workspace}
+                  onNavigate={navigate}
+                  onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
+                  onSignOut={handleSignOut}
+                />
+              )}
             </GridBand>
-            <GridBand wide withBottomLine={false} className="flex-1" />
+            <GridBand wide extraWide={isRoadmap} withBottomLine={false} className="flex-1" />
           </>
         ) : (
           <>
@@ -252,9 +300,8 @@ export function App() {
                       key={tab.id}
                       type="button"
                       onClick={() => switchView(tab.id)}
-                      className={`relative flex items-center justify-center py-4 text-xs font-medium transition-colors cursor-pointer ${
-                        index === 0 ? 'border-r-[1.5px]' : ''
-                      }`}
+                      className={`relative flex items-center justify-center py-4 text-xs font-medium transition-colors cursor-pointer ${index === 0 ? 'border-r-[1.5px]' : ''
+                        }`}
                       style={{
                         borderColor: 'var(--line-grid)',
                         color: active ? 'var(--text-primary)' : 'var(--text-muted)',
