@@ -1,4 +1,4 @@
-import { LogOut, Plus } from 'lucide-react';
+import { LogOut, Plus, Users } from 'lucide-react';
 import { motion } from 'motion/react';
 
 const NAV_TABS = [
@@ -16,6 +16,8 @@ export function BoardNav({
   onRequireAuth,
   onSignOut,
   onNewIdea,
+  isOwner = false,
+  onOpenTeam,
 }) {
   const currentSlug = board?.slug || slug;
 
@@ -40,6 +42,20 @@ export function BoardNav({
         <div className="flex flex-wrap items-center gap-2">
           {isBoardMember ? (
             <>
+              {isOwner && onOpenTeam && (
+                <button
+                  type="button"
+                  onClick={onOpenTeam}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium cursor-pointer"
+                  style={{
+                    borderColor: 'var(--border-input)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Team
+                </button>
+              )}
               {onNewIdea && (
                 <motion.button
                   type="button"
