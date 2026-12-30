@@ -226,6 +226,7 @@ export function App() {
                 onNavigate={navigate}
                 onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
                 onSignOut={handleSignOut}
+                onOpenTeam={() => navigate(`/b/${route.slug}/team`)}
                 theme={theme}
                 onToggleTheme={toggleTheme}
               />
