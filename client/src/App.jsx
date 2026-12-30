@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { BoardView } from './components/BoardView';
 import { RoadmapView } from './components/RoadmapView';
-import { LogoBox } from './components/LogoBox';
 import { TeamView } from './components/TeamView';
 import { ThemeToggle } from './components/ThemeToggle';
 import {
@@ -19,6 +19,7 @@ const EASE_OUT_EXPO = [0.22, 1, 0.36, 1];
 function parseRoute() {
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
+
   const postMatch = path.match(/^\/b\/([a-z0-9-]+)\/posts\/([^/]+)\/?$/i);
   if (postMatch) {
     return {
@@ -65,62 +66,16 @@ function parseRoute() {
 function getInitialTheme() {
   const saved = localStorage.getItem('epsilon_theme');
   if (saved === 'light' || saved === 'dark') return saved;
-  return 'dark';
+  return 'light';
 }
 
-function Crosshair({ className = '' }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`pointer-events-none absolute z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 ${className}`}
-    >
-      <span
-        className="absolute top-1/2 left-0 h-[1.5px] w-full -translate-y-1/2"
-        style={{ backgroundColor: 'var(--line-cross)' }}
-      />
-      <span
-        className="absolute top-0 left-1/2 h-full w-[1.5px] -translate-x-1/2"
-        style={{ backgroundColor: 'var(--line-cross)' }}
-      />
-    </span>
-  );
-}
-
-function GridBand({
-  children,
-  className = '',
-  withBottomLine = true,
-  wide = false,
-  extraWide = false,
-}) {
-  const colWidth = extraWide
-    ? 'minmax(0,860px)'
-    : wide
-      ? 'minmax(0,680px)'
-      : 'minmax(0,430px)';
-  return (
-    <div
-      className={`relative grid w-full ${withBottomLine ? 'border-b-[1.5px]' : ''
-        } ${className}`}
-      style={{
-        borderColor: 'var(--line-grid)',
-        gridTemplateColumns: `1fr ${colWidth} 1fr`,
-      }}
-    >
-      <div className="border-r-[1.5px]" style={{ borderColor: 'var(--line-grid)' }} />
-      <div className="relative">
-        {withBottomLine && (
-          <>
-            <Crosshair className="bottom-0 left-0 translate-y-1/2" />
-            <Crosshair className="right-0 bottom-0 translate-x-1/2 translate-y-1/2" />
-          </>
-        )}
-        {children}
-      </div>
-      <div className="border-l-[1.5px]" style={{ borderColor: 'var(--line-grid)' }} />
-    </div>
-  );
-}
+const TICKER_ITEMS = [
+  'Public Boards',
+  'One-Click Upvoting',
+  'Live Roadmap',
+  'Team Roles',
+  'Instant Sync',
+];
 
 export function App() {
   const [theme, setTheme] = useState(getInitialTheme);
@@ -203,12 +158,12 @@ export function App() {
         result =
           view === 'signup'
             ? await companySignUp({
-              companyName,
-              slug: slugInput,
-              name,
-              email,
-              password,
-            })
+                companyName,
+                slug: slugInput,
+                name,
+                email,
+                password,
+              })
             : await signInWithEmail({ email, password });
       }
 
@@ -233,101 +188,185 @@ export function App() {
 
   const showBoard = route.kind === 'board' && !route.authMode;
   const showTeam = route.kind === 'team';
-  const isRoadmap = showBoard && route.tab === 'roadmap';
   const isBoardAuth = route.kind === 'board' && Boolean(route.authMode);
-  const isWide = showBoard || showTeam;
+  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
 
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className="relative flex min-h-screen flex-col"
+        className="relative min-h-screen overflow-x-hidden"
         style={{ backgroundColor: 'var(--bg-canvas)' }}
       >
-        {/* Floating Theme Toggle (no top bar) */}
-        <div className="fixed top-4 right-4 z-30">
-          <ThemeToggle
-            theme={theme}
-            onToggle={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-          />
-        </div>
-
-        {/* Band 1: Top Spacer */}
-        <GridBand wide={isWide} extraWide={isRoadmap} className="h-14 sm:h-16" />
-
-        {/* Band 2: Brand Logo with Pixel Animation */}
-        <GridBand wide={isWide} extraWide={isRoadmap}>
-          <LogoBox theme={theme} />
-        </GridBand>
+        {/* Moving Dotted Background, Dotted Orange Flowers & Swaying Grass */}
+        <AmbientBackdrop theme={theme} />
 
         {checkingSession ? (
-          <GridBand wide={isWide} extraWide={isRoadmap} withBottomLine={false} className="flex-1">
-            <div className="flex items-center justify-center py-24">
-              <Loader2 className="h-6 w-6 animate-spin text-[#fa5d19]" />
-            </div>
-          </GridBand>
+          <div className="relative z-10 flex min-h-screen items-center justify-center">
+            <Loader2 className="h-6 w-6 animate-spin text-[#2563eb]" />
+          </div>
         ) : showTeam ? (
-          <>
-            <GridBand wide>
-              <TeamView
+          <div className="relative z-10 mx-auto max-w-4xl px-4 py-6 sm:px-6">
+            <TeamView
+              slug={route.slug}
+              user={user}
+              workspace={workspace}
+              onBack={() => navigate(`/b/${route.slug}`)}
+              onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+            />
+          </div>
+        ) : showBoard ? (
+          <div className="relative z-10 mx-auto max-w-5xl px-4 py-6 sm:px-6">
+            {route.tab === 'roadmap' ? (
+              <RoadmapView
                 slug={route.slug}
                 user={user}
                 workspace={workspace}
-                onBack={() => navigate(`/b/${route.slug}`)}
+                onNavigate={navigate}
                 onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
+                onSignOut={handleSignOut}
+                theme={theme}
+                onToggleTheme={toggleTheme}
               />
-            </GridBand>
-            <GridBand wide withBottomLine={false} className="flex-1" />
-          </>
-        ) : showBoard ? (
-          <>
-            <GridBand wide extraWide={isRoadmap}>
-              {route.tab === 'roadmap' ? (
-                <RoadmapView
-                  slug={route.slug}
-                  user={user}
-                  workspace={workspace}
-                  onNavigate={navigate}
-                  onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
-                  onSignOut={handleSignOut}
-                />
-              ) : (
-                <BoardView
-                  slug={route.slug}
-                  postId={route.postId}
-                  user={user}
-                  workspace={workspace}
-                  onNavigate={navigate}
-                  onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
-                  onSignOut={handleSignOut}
-                  onOpenTeam={() => navigate(`/b/${route.slug}/team`)}
-                />
-              )}
-            </GridBand>
-            <GridBand wide extraWide={isRoadmap} withBottomLine={false} className="flex-1" />
-          </>
+            ) : (
+              <BoardView
+                slug={route.slug}
+                postId={route.postId}
+                user={user}
+                workspace={workspace}
+                onNavigate={navigate}
+                onRequireAuth={() => navigate(`/b/${route.slug}?view=signin`)}
+                onSignOut={handleSignOut}
+                onOpenTeam={() => navigate(`/b/${route.slug}/team`)}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+              />
+            )}
+          </div>
         ) : (
-          <>
-            {/* Band 3: Split Log In / Sign Up Tabs */}
-            <GridBand>
-              <div className="grid grid-cols-2">
-                {[
-                  { id: 'signin', label: 'Log In' },
-                  { id: 'signup', label: 'Sign Up' },
-                ].map((tab, index) => {
-                  const active = view === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => switchView(tab.id)}
-                      className={`relative flex items-center justify-center py-4 text-xs font-medium transition-colors cursor-pointer ${index === 0 ? 'border-r-[1.5px]' : ''
-                        }`}
-                      style={{
-                        borderColor: 'var(--line-grid)',
-                        color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                      }}
-                    >
-                      <span className="relative z-10 px-5 py-2">
+          /* Editorial Alwayzz-Inspired Auth Stage */
+          <div className="relative z-10 mx-auto flex min-h-screen max-w-[1100px] flex-col justify-between px-5 py-6 sm:px-9">
+            <header className="flex items-center justify-between">
+              <span
+                className="serif text-[30px] leading-none tracking-[-0.06em]"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Epsilon
+                <sup className="font-sans text-[13px] font-semibold not-italic tracking-normal -top-[0.35em]">
+                  ®
+                </sup>
+              </span>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => navigate('/b/acme')}
+                  className="glass-pill hidden items-center gap-2 rounded-full px-4 py-2 text-xs font-medium sm:inline-flex cursor-pointer"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <span className="h-2 w-2 rounded-full bg-[#17c964]" />
+                  Demo /b/acme
+                </button>
+                <ThemeToggle theme={theme} onToggle={toggleTheme} />
+              </div>
+            </header>
+
+            <main className="mx-auto my-auto w-full max-w-[460px] py-8">
+              {/* Scrolling Ticker Strip */}
+              <div className="ticker-mask mx-auto mb-6 h-8 w-full max-w-[420px]">
+                <div className="ticker-track items-center h-8">
+                  {[...TICKER_ITEMS, ...TICKER_ITEMS, ...TICKER_ITEMS].map(
+                    (label, idx) => (
+                      <span
+                        key={idx}
+                        className="mr-3 rounded-full px-3.5 py-1 text-xs font-medium whitespace-nowrap"
+                        style={{
+                          backgroundColor: 'var(--bg-pill)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        {label}
+                      </span>
+                    )
+                  )}
+                </div>
+              </div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+                className="mb-7 text-center"
+              >
+                <h1
+                  className="text-4xl leading-[1.03] font-semibold tracking-[-0.06em] sm:text-5xl"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {isBoardAuth ? (
+                    <>
+                      Join <span className="serif">{route.slug}</span>
+                      <sup className="font-sans text-sm font-semibold not-italic tracking-normal -top-[0.65em]">
+                        ®
+                      </sup>
+                    </>
+                  ) : view === 'signin' ? (
+                    <>
+                      Feedback <span className="serif">alwayzz</span>
+                      <sup className="font-sans text-sm font-semibold not-italic tracking-normal -top-[0.65em]">
+                        ®
+                      </sup>{' '}
+                      in sync.
+                    </>
+                  ) : (
+                    <>
+                      Launch your <span className="serif">board</span>
+                      <sup className="font-sans text-sm font-semibold not-italic tracking-normal -top-[0.65em]">
+                        ®
+                      </sup>
+                    </>
+                  )}
+                </h1>
+                <p
+                  className="mt-3 text-sm leading-relaxed"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {view === 'signin'
+                    ? 'Sign in to vote, post ideas, and follow the public roadmap.'
+                    : isBoardAuth
+                    ? 'Create a member account to post and vote on this board.'
+                    : 'A clean feedback workspace for teams and their users.'}
+                </p>
+              </motion.div>
+
+              <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.55, delay: 0.08, ease: EASE_OUT_EXPO }}
+                className="glass-pill rounded-3xl p-6 sm:p-7"
+              >
+                {/* Floating Pill Tab Switcher */}
+                <div
+                  className="relative mb-6 grid grid-cols-2 rounded-full border p-1"
+                  style={{
+                    backgroundColor: 'var(--bg-input)',
+                    borderColor: 'var(--border-hairline)',
+                  }}
+                >
+                  {[
+                    { id: 'signin', label: 'Log In' },
+                    { id: 'signup', label: 'Sign Up' },
+                  ].map((tab) => {
+                    const active = view === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => switchView(tab.id)}
+                        className="relative z-10 py-2 text-xs font-medium transition-colors cursor-pointer"
+                        style={{
+                          color: active ? '#ffffff' : 'var(--text-muted)',
+                        }}
+                      >
                         {active && (
                           <motion.span
                             layoutId="auth-tab-pill"
@@ -336,141 +375,95 @@ export function App() {
                               stiffness: 460,
                               damping: 34,
                             }}
-                            className="absolute inset-0 -z-10 rounded-full"
-                            style={{ backgroundColor: 'var(--bg-pill)' }}
+                            className="absolute inset-0 -z-10 rounded-full bg-[#2563eb]"
                           />
                         )}
                         {tab.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </GridBand>
+                      </button>
+                    );
+                  })}
+                </div>
 
-            {/* Band 4: Auth Form */}
-            <GridBand>
-              <motion.form
-                onSubmit={handleSubmit}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.35 }}
-                className="space-y-4 px-5 py-8 sm:px-6"
-              >
-                {isBoardAuth && (
-                  <div className="flex items-center justify-between text-xs">
-                    <span
-                      className="font-mono-tech"
-                      style={{ color: 'var(--heat-500)' }}
-                    >
-                      Board: /b/{route.slug}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/b/${route.slug}`)}
-                      className="underline cursor-pointer"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      Back to board
-                    </button>
-                  </div>
-                )}
-
-                <AnimatePresence>
-                  {error && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div
-                        className="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs"
-                        style={{
-                          backgroundColor: 'var(--heat-soft)',
-                          borderColor: 'var(--heat-border)',
-                          color: 'var(--heat-500)',
-                        }}
-                        role="alert"
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {isBoardAuth && (
+                    <div className="flex items-center justify-between text-xs">
+                      <span
+                        className="font-mono-tech"
+                        style={{ color: 'var(--heat-500)' }}
                       >
-                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>{error}</span>
-                      </div>
-                    </motion.div>
+                        Board: /b/{route.slug}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/b/${route.slug}`)}
+                        className="underline cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Back to board
+                      </button>
+                    </div>
                   )}
-                </AnimatePresence>
 
-                <AnimatePresence initial={false}>
-                  {view === 'signup' && !isBoardAuth && (
-                    <motion.div
-                      key="company-fields"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                      className="space-y-4 overflow-hidden"
-                    >
-                      <div>
-                        <label
-                          htmlFor="companyName"
-                          className="mb-2 block text-xs font-medium"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          Company Name
-                        </label>
-                        <input
-                          id="companyName"
-                          type="text"
-                          required
-                          value={companyName}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setCompanyName(val);
-                            setSlugInput(
-                              val
-                                .trim()
-                                .toLowerCase()
-                                .replace(/[^a-z0-9]+/g, '-')
-                                .replace(/^-+|-+$/g, '')
-                            );
-                          }}
-                          placeholder="Acme Corp"
-                          className="h-10 w-full rounded-lg border px-3.5 text-sm outline-none transition-all focus:border-[#fa5d19] focus:ring-2 focus:ring-[#fa5d19]/20"
+                  <AnimatePresence>
+                    {error && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="overflow-hidden"
+                      >
+                        <div
+                          className="flex items-start gap-2 rounded-2xl border px-3.5 py-2.5 text-xs"
                           style={{
-                            backgroundColor: 'var(--bg-input)',
-                            borderColor: 'var(--border-input)',
-                            color: 'var(--text-primary)',
+                            backgroundColor: 'var(--heat-soft)',
+                            borderColor: 'var(--heat-border)',
+                            color: 'var(--heat-500)',
                           }}
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="slug"
-                          className="mb-2 block text-xs font-medium"
-                          style={{ color: 'var(--text-secondary)' }}
+                          role="alert"
                         >
-                          Board URL Slug
-                        </label>
-                        <div className="flex items-center">
-                          <span
-                            className="font-mono-tech flex h-10 items-center rounded-l-lg border border-r-0 px-3 text-xs"
-                            style={{
-                              backgroundColor: 'var(--bg-surface)',
-                              borderColor: 'var(--border-input)',
-                              color: 'var(--text-muted)',
-                            }}
+                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{error}</span>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <AnimatePresence initial={false}>
+                    {view === 'signup' && !isBoardAuth && (
+                      <motion.div
+                        key="company-fields"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                        className="space-y-4 overflow-hidden"
+                      >
+                        <div>
+                          <label
+                            htmlFor="companyName"
+                            className="mb-1.5 block text-xs font-medium"
+                            style={{ color: 'var(--text-secondary)' }}
                           >
-                            /b/
-                          </span>
+                            Company Name
+                          </label>
                           <input
-                            id="slug"
+                            id="companyName"
                             type="text"
                             required
-                            value={slugInput}
-                            onChange={(e) => setSlugInput(e.target.value)}
-                            placeholder="acme"
-                            className="h-10 w-full rounded-r-lg border px-3 text-sm outline-none transition-all focus:border-[#fa5d19] focus:ring-2 focus:ring-[#fa5d19]/20"
+                            value={companyName}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCompanyName(val);
+                              setSlugInput(
+                                val
+                                  .trim()
+                                  .toLowerCase()
+                                  .replace(/[^a-z0-9]+/g, '-')
+                                  .replace(/^-+|-+$/g, '')
+                              );
+                            }}
+                            placeholder="Acme Corp"
+                            className="h-10 w-full rounded-xl border px-3.5 text-sm outline-none transition-all focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20"
                             style={{
                               backgroundColor: 'var(--bg-input)',
                               borderColor: 'var(--border-input)',
@@ -478,165 +471,198 @@ export function App() {
                             }}
                           />
                         </div>
-                      </div>
-                    </motion.div>
-                  )}
 
-                  {view === 'signup' && (
-                    <motion.div
-                      key="name-field"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                      className="overflow-hidden"
-                    >
-                      <label
-                        htmlFor="name"
-                        className="mb-2 block text-xs font-medium"
-                        style={{ color: 'var(--text-secondary)' }}
+                        <div>
+                          <label
+                            htmlFor="slug"
+                            className="mb-1.5 block text-xs font-medium"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            Board URL Slug
+                          </label>
+                          <div className="flex items-center">
+                            <span
+                              className="font-mono-tech flex h-10 items-center rounded-l-xl border border-r-0 px-3 text-xs"
+                              style={{
+                                backgroundColor: 'var(--bg-pill)',
+                                borderColor: 'var(--border-input)',
+                                color: 'var(--text-muted)',
+                              }}
+                            >
+                              /b/
+                            </span>
+                            <input
+                              id="slug"
+                              type="text"
+                              required
+                              value={slugInput}
+                              onChange={(e) => setSlugInput(e.target.value)}
+                              placeholder="acme"
+                              className="h-10 w-full rounded-r-xl border px-3 text-sm outline-none transition-all focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20"
+                              style={{
+                                backgroundColor: 'var(--bg-input)',
+                                borderColor: 'var(--border-input)',
+                                color: 'var(--text-primary)',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+
+                    {view === 'signup' && (
+                      <motion.div
+                        key="name-field"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                        className="overflow-hidden"
                       >
-                        Your Name
-                      </label>
-                      <input
-                        id="name"
-                        type="text"
-                        required
-                        autoComplete="name"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Nahid"
-                        className="h-10 w-full rounded-lg border px-3.5 text-sm outline-none transition-all focus:border-[#fa5d19] focus:ring-2 focus:ring-[#fa5d19]/20"
-                        style={{
-                          backgroundColor: 'var(--bg-input)',
-                          borderColor: 'var(--border-input)',
-                          color: 'var(--text-primary)',
-                        }}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                        <label
+                          htmlFor="name"
+                          className="mb-1.5 block text-xs font-medium"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          Your Name
+                        </label>
+                        <input
+                          id="name"
+                          type="text"
+                          required
+                          autoComplete="name"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Nahid"
+                          className="h-10 w-full rounded-xl border px-3.5 text-sm outline-none transition-all focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20"
+                          style={{
+                            backgroundColor: 'var(--bg-input)',
+                            borderColor: 'var(--border-input)',
+                            color: 'var(--text-primary)',
+                          }}
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
-                <div>
-                  <label
-                    htmlFor="email"
-                    className="mb-2 block text-xs font-medium"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Email
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="h-10 w-full rounded-lg border px-3.5 text-sm outline-none transition-all focus:border-[#fa5d19] focus:ring-2 focus:ring-[#fa5d19]/20"
-                    style={{
-                      backgroundColor: 'var(--bg-input)',
-                      borderColor: 'var(--border-input)',
-                      color: 'var(--text-primary)',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="password"
-                    className="mb-2 block text-xs font-medium"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    Password
-                  </label>
-                  <div className="relative">
+                  <div>
+                    <label
+                      htmlFor="email"
+                      className="mb-1.5 block text-xs font-medium"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Email
+                    </label>
                     <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
+                      id="email"
+                      type="email"
                       required
-                      minLength={6}
-                      autoComplete={
-                        view === 'signup' ? 'new-password' : 'current-password'
-                      }
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="h-10 w-full rounded-lg border pr-10 pl-3.5 text-sm outline-none transition-all focus:border-[#fa5d19] focus:ring-2 focus:ring-[#fa5d19]/20"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      className="h-10 w-full rounded-xl border px-3.5 text-sm outline-none transition-all focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20"
                       style={{
                         backgroundColor: 'var(--bg-input)',
                         borderColor: 'var(--border-input)',
                         color: 'var(--text-primary)',
                       }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute inset-y-0 right-0 flex w-10 items-center justify-center transition-colors cursor-pointer"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
                   </div>
-                </div>
 
-                <motion.button
-                  type="submit"
-                  disabled={submitting}
-                  whileHover={{ scale: 1.01 }}
-                  whileTap={{ scale: 0.985 }}
-                  className="mt-2 flex h-11 w-full items-center justify-center rounded-full bg-[#fa5d19] text-sm font-medium text-white transition-colors hover:bg-[#e04d0d] disabled:opacity-60 cursor-pointer"
-                >
-                  <AnimatePresence mode="wait" initial={false}>
-                    {submitting ? (
-                      <motion.span
-                        key="loading"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
+                  <div>
+                    <label
+                      htmlFor="password"
+                      className="mb-1.5 block text-xs font-medium"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        autoComplete={
+                          view === 'signup' ? 'new-password' : 'current-password'
+                        }
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="h-10 w-full rounded-xl border pr-10 pl-3.5 text-sm outline-none transition-all focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/20"
+                        style={{
+                          backgroundColor: 'var(--bg-input)',
+                          borderColor: 'var(--border-input)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center transition-colors cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
                       >
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      </motion.span>
-                    ) : (
-                      <motion.span
-                        key={view}
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.16 }}
-                      >
-                        {view === 'signin' ? 'Log In' : 'Create Account'}
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </motion.button>
-              </motion.form>
-            </GridBand>
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
 
-            {/* Band 5: Footer Note */}
-            <GridBand withBottomLine={false} className="flex-1">
-              <div
-                className="px-5 py-7 text-center text-[11px] leading-relaxed"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <p>
-                  Have a demo board?{' '}
-                  <button
-                    type="button"
-                    onClick={() => navigate('/b/acme')}
-                    className="underline underline-offset-2 transition-colors hover:opacity-80 cursor-pointer"
+                  <motion.button
+                    type="submit"
+                    disabled={submitting}
+                    whileHover={{ y: -1 }}
+                    whileTap={{ scale: 0.985 }}
+                    className="mt-2 flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold shadow-sm transition-shadow hover:shadow-md disabled:opacity-60 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--cta-bg)',
+                      color: 'var(--cta-text)',
+                    }}
                   >
-                    Open /b/acme
-                  </button>
-                </p>
-              </div>
-            </GridBand>
-          </>
+                    <AnimatePresence mode="wait" initial={false}>
+                      {submitting ? (
+                        <motion.span
+                          key="loading"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                        >
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        </motion.span>
+                      ) : (
+                        <motion.span
+                          key={view}
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.16 }}
+                        >
+                          {view === 'signin' ? 'Log In' : 'Create Account'}
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </motion.button>
+                </form>
+              </motion.div>
+            </main>
+
+            <footer className="text-center">
+              <button
+                type="button"
+                onClick={() => navigate('/b/acme')}
+                className="glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <span className="h-2 w-2 rounded-full bg-[#17c964]" />
+                Explore live demo board /b/acme
+              </button>
+            </footer>
+          </div>
         )}
       </div>
     </MotionConfig>

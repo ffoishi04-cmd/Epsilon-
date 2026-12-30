@@ -14,7 +14,7 @@ const COLUMNS = [
   {
     key: 'in_progress',
     label: 'In progress',
-    dotColor: '#fa5d19',
+    dotColor: '#2563eb',
     emptyText: 'Nothing in progress yet.',
   },
   {
@@ -32,6 +32,8 @@ export function RoadmapView({
   onNavigate,
   onRequireAuth,
   onSignOut,
+  theme,
+  onToggleTheme,
 }) {
   const [board, setBoard] = useState(null);
   const [columns, setColumns] = useState({
@@ -71,7 +73,7 @@ export function RoadmapView({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
-        <Loader2 className="h-6 w-6 animate-spin text-[#fa5d19]" />
+        <Loader2 className="h-6 w-6 animate-spin text-[#2563eb]" />
       </div>
     );
   }
@@ -98,7 +100,7 @@ export function RoadmapView({
     columns.planned.length + columns.in_progress.length + columns.done.length;
 
   return (
-    <div className="px-4 py-6 sm:px-6 sm:py-7">
+    <div className="py-2 sm:py-4">
       <BoardNav
         board={board}
         slug={slug}
@@ -108,14 +110,16 @@ export function RoadmapView({
         onNavigate={onNavigate}
         onRequireAuth={onRequireAuth}
         onSignOut={onSignOut}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
       />
 
       <div className="mb-5">
         <h2
-          className="text-base font-semibold"
+          className="text-xl font-semibold tracking-[-0.04em]"
           style={{ color: 'var(--text-primary)' }}
         >
-          Roadmap
+          Public <span className="serif">roadmap</span>
         </h2>
         <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
           See what is planned, being built, and already shipped.
@@ -138,13 +142,12 @@ export function RoadmapView({
           {COLUMNS.map((col) => {
             const items = columns[col.key] || [];
             return (
-              <section
+              <motion.section
                 key={col.key}
-                className="flex min-w-0 flex-col rounded-xl border p-3.5"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-input)',
-                }}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35 }}
+                className="glass-pill flex min-w-0 flex-col rounded-2xl p-3.5"
               >
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -187,11 +190,12 @@ export function RoadmapView({
                       <motion.button
                         key={post.id}
                         type="button"
-                        whileTap={{ scale: 0.985 }}
+                        whileHover={{ y: -2 }}
+                        whileTap={{ scale: 0.98 }}
                         onClick={() =>
                           onNavigate(`/b/${slug}/posts/${encodeURIComponent(post.id)}`)
                         }
-                        className="w-full rounded-lg border p-3 text-left transition-colors hover:border-[#fa5d19]/50 cursor-pointer"
+                        className="w-full rounded-xl border p-3 text-left transition-colors hover:border-[#2563eb]/50 cursor-pointer"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: 'var(--border-input)',
@@ -235,7 +239,7 @@ export function RoadmapView({
                     ))}
                   </div>
                 )}
-              </section>
+              </motion.section>
             );
           })}
         </div>

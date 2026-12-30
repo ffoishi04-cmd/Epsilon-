@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
+import { ThemeToggle } from './ThemeToggle';
 import { addBoardAdmin, fetchTeam } from '../services/auth';
 
 function formatDhakaDate(iso) {
@@ -26,7 +27,15 @@ function formatDhakaDate(iso) {
   }
 }
 
-export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
+export function TeamView({
+  slug,
+  user,
+  workspace,
+  onBack,
+  onRequireAuth,
+  theme,
+  onToggleTheme,
+}) {
   const [members, setMembers] = useState([]);
   const [teamWorkspace, setTeamWorkspace] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -98,16 +107,24 @@ export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
   }
 
   return (
-    <div className="px-5 py-7 sm:px-6">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
-        style={{ color: 'var(--text-secondary)' }}
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Back to board
-      </button>
+    <div className="py-2 sm:py-4">
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-xs font-medium cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-contrast-pill)',
+            borderColor: 'var(--border-hairline)',
+            color: 'var(--text-contrast-pill)',
+            boxShadow: 'var(--shadow-nav)',
+          }}
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to board
+        </button>
+        {onToggleTheme && <ThemeToggle theme={theme} onToggle={onToggleTheme} />}
+      </div>
 
       <div className="mb-6">
         <p
@@ -141,7 +158,7 @@ export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
           <button
             type="button"
             onClick={onRequireAuth}
-            className="mt-4 inline-flex h-9 items-center rounded-full bg-[#fa5d19] px-5 text-xs font-medium text-white cursor-pointer"
+            className="mt-4 inline-flex h-9 items-center rounded-full bg-[#2563eb] px-5 text-xs font-medium text-white cursor-pointer"
           >
             Log in
           </button>
@@ -166,7 +183,7 @@ export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
         </div>
       ) : loading ? (
         <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-[#fa5d19]" />
+          <Loader2 className="h-6 w-6 animate-spin text-[#2563eb]" />
         </div>
       ) : (
         <div className="space-y-6">
@@ -210,7 +227,7 @@ export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
             }}
           >
             <div className="flex items-center gap-2">
-              <UserPlus className="h-4 w-4 text-[#fa5d19]" />
+              <UserPlus className="h-4 w-4 text-[#2563eb]" />
               <h2
                 className="text-sm font-semibold"
                 style={{ color: 'var(--text-primary)' }}
@@ -235,7 +252,7 @@ export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Oishi"
-                  className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#fa5d19]"
+                  className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#2563eb]"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-input)',
@@ -259,7 +276,7 @@ export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@company.com"
-                  className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#fa5d19]"
+                  className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#2563eb]"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-input)',
@@ -286,7 +303,7 @@ export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 6 characters"
-                  className="h-9 w-full rounded-lg border pr-10 pl-3 text-sm outline-none focus:border-[#fa5d19]"
+                  className="h-9 w-full rounded-lg border pr-10 pl-3 text-sm outline-none focus:border-[#2563eb]"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-input)',
@@ -314,7 +331,7 @@ export function TeamView({ slug, user, workspace, onBack, onRequireAuth }) {
                 type="submit"
                 disabled={submitting}
                 whileTap={{ scale: 0.97 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#fa5d19] px-4 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563eb] px-4 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
               >
                 {submitting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
