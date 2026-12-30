@@ -81,6 +81,8 @@ export function BoardView({
   onRequireAuth,
   onSignOut,
   onOpenTeam,
+  theme,
+  onToggleTheme,
 }) {
   const [board, setBoard] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -336,7 +338,7 @@ export function BoardView({
   if (loading && !postId) {
     return (
       <div className="flex items-center justify-center py-24">
-        <Loader2 className="h-6 w-6 animate-spin text-[#fa5d19]" />
+        <Loader2 className="h-6 w-6 animate-spin text-[#2563eb]" />
       </div>
     );
   }
@@ -359,8 +361,12 @@ export function BoardView({
     );
   }
 
+  const totalVotes = posts.reduce((sum, p) => sum + (p.vote_count || 0), 0);
+  const plannedCount = posts.filter((p) => p.status === 'Planned').length;
+  const doneCount = posts.filter((p) => p.status === 'Done').length;
+
   return (
-    <div className="px-4 py-6 sm:px-6 sm:py-7">
+    <div className="py-2 sm:py-4">
       <BoardNav
         board={board}
         slug={slug}
@@ -372,6 +378,8 @@ export function BoardView({
         onNavigate={onNavigate}
         onRequireAuth={onRequireAuth}
         onSignOut={onSignOut}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
         onNewIdea={() => {
           if (postId) onNavigate(`/b/${slug}`);
           setShowNewForm((v) => !v);
@@ -413,7 +421,7 @@ export function BoardView({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Short, clear idea title..."
-              className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#fa5d19]"
+              className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#2563eb]"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-input)',
@@ -425,7 +433,7 @@ export function BoardView({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe the problem or improvement..."
-              className="w-full rounded-lg border p-3 text-sm outline-none focus:border-[#fa5d19]"
+              className="w-full rounded-lg border p-3 text-sm outline-none focus:border-[#2563eb]"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-input)',
@@ -444,7 +452,7 @@ export function BoardView({
               <button
                 type="submit"
                 disabled={posting}
-                className="h-8 rounded-full bg-[#fa5d19] px-4 text-xs font-medium text-white cursor-pointer"
+                className="h-8 rounded-full bg-[#2563eb] px-4 text-xs font-medium text-white cursor-pointer"
               >
                 {posting ? 'Posting...' : 'Submit Idea'}
               </button>
@@ -468,7 +476,7 @@ export function BoardView({
 
           {loadingPost ? (
             <div className="flex items-center justify-center py-20">
-              <Loader2 className="h-6 w-6 animate-spin text-[#fa5d19]" />
+              <Loader2 className="h-6 w-6 animate-spin text-[#2563eb]" />
             </div>
           ) : postError && !selectedPost ? (
             <div
@@ -587,7 +595,7 @@ export function BoardView({
                 }}
               >
                 <div className="mb-3 flex items-center gap-2">
-                  <Shield className="h-3.5 w-3.5 text-[#fa5d19]" />
+                  <Shield className="h-3.5 w-3.5 text-[#2563eb]" />
                   <h3
                     className="font-mono-tech text-[11px] font-medium uppercase tracking-wider"
                     style={{ color: 'var(--heat-500)' }}
@@ -616,8 +624,8 @@ export function BoardView({
                             style={
                               active
                                 ? {
-                                    backgroundColor: '#fa5d19',
-                                    borderColor: '#fa5d19',
+                                    backgroundColor: '#2563eb',
+                                    borderColor: '#2563eb',
                                     color: '#ffffff',
                                   }
                                 : {
@@ -649,7 +657,7 @@ export function BoardView({
                       value={draftNote}
                       onChange={(e) => setDraftNote(e.target.value)}
                       placeholder="e.g. Coming in January."
-                      className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#fa5d19]"
+                      className="h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-[#2563eb]"
                       style={{
                         backgroundColor: 'var(--bg-input)',
                         borderColor: 'var(--border-input)',
@@ -673,7 +681,7 @@ export function BoardView({
                     <button
                       type="submit"
                       disabled={savingStatus}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#fa5d19] px-4 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#2563eb] px-4 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
                     >
                       {savingStatus && (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -797,7 +805,7 @@ export function BoardView({
                         value={commentBody}
                         onChange={(e) => setCommentBody(e.target.value)}
                         placeholder="Write a comment..."
-                        className="h-9 min-w-0 flex-1 rounded-lg border px-3 text-sm outline-none focus:border-[#fa5d19]"
+                        className="h-9 min-w-0 flex-1 rounded-lg border px-3 text-sm outline-none focus:border-[#2563eb]"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: 'var(--border-input)',
@@ -807,7 +815,7 @@ export function BoardView({
                       <button
                         type="submit"
                         disabled={commenting}
-                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#fa5d19] px-3.5 text-xs font-medium text-white cursor-pointer"
+                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#2563eb] px-3.5 text-xs font-medium text-white cursor-pointer"
                       >
                         <Send className="h-3.5 w-3.5" />
                         Post
@@ -835,10 +843,56 @@ export function BoardView({
           )}
         </div>
       ) : (
-        /* Public Board List + Sort/Filter Controls (FDBK-01, FDBK-05) */
+        /* Public Board List + Stat Strip + Sort/Filter Controls (FDBK-01, FDBK-05) */
         <>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-1.5" role="group" aria-label="Sort posts">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4"
+          >
+            {[
+              { ico: '#', val: posts.length, lbl: 'Ideas' },
+              { ico: '^', val: totalVotes, lbl: 'Total Votes' },
+              { ico: '*', val: plannedCount, lbl: 'Planned' },
+              { ico: '✓', val: doneCount, lbl: 'Shipped' },
+            ].map((stat, idx) => (
+              <motion.div
+                key={stat.lbl}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.05, duration: 0.35 }}
+                whileHover={{ y: -2 }}
+                className="glass-pill rounded-2xl px-4 py-3 text-center"
+              >
+                <div
+                  className="font-display text-lg leading-none"
+                  style={{ color: 'var(--heat-500)' }}
+                >
+                  {stat.ico}
+                </div>
+                <div
+                  className="tabular-nums mt-1 text-xl font-semibold tracking-tight"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {stat.val}
+                </div>
+                <div
+                  className="text-[11px]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {stat.lbl}
+                </div>
+              </motion.div>
+            ))}
+          </motion.div>
+
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2.5">
+            <div
+              className="glass-pill flex items-center gap-1 rounded-full p-1"
+              role="group"
+              aria-label="Sort posts"
+            >
               {[
                 { id: 'votes', label: 'Most votes' },
                 { id: 'newest', label: 'Newest' },
@@ -849,9 +903,9 @@ export function BoardView({
                     key={opt.id}
                     type="button"
                     onClick={() => setSortBy(opt.id)}
-                    className="h-8 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer"
+                    className="h-7 rounded-full px-3.5 text-xs font-medium transition-all cursor-pointer"
                     style={{
-                      backgroundColor: active ? 'var(--heat-500)' : 'var(--bg-pill)',
+                      backgroundColor: active ? '#2563eb' : 'transparent',
                       color: active ? '#ffffff' : 'var(--text-secondary)',
                     }}
                   >
@@ -873,7 +927,7 @@ export function BoardView({
                 id="status-filter"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-8 rounded-full border px-3 text-xs outline-none focus:border-[#fa5d19] cursor-pointer"
+                className="h-8 rounded-full border px-3 text-xs outline-none focus:border-[#2563eb] cursor-pointer"
                 style={{
                   backgroundColor: 'var(--bg-input)',
                   borderColor: 'var(--border-input)',
@@ -892,7 +946,7 @@ export function BoardView({
 
           {loadingList ? (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-5 w-5 animate-spin text-[#fa5d19]" />
+              <Loader2 className="h-5 w-5 animate-spin text-[#2563eb]" />
             </div>
           ) : posts.length === 0 ? (
             <div
@@ -920,14 +974,18 @@ export function BoardView({
             </div>
           ) : (
             <div className="space-y-3">
-              {posts.map((post) => (
-                <div
+              {posts.map((post, idx) => (
+                <motion.div
                   key={post.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors hover:border-[#fa5d19]/40 sm:gap-4 sm:p-4"
-                  style={{
-                    backgroundColor: 'var(--bg-input)',
-                    borderColor: 'var(--border-input)',
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.32,
+                    delay: Math.min(idx * 0.04, 0.28),
+                    ease: [0.22, 1, 0.36, 1],
                   }}
+                  whileHover={{ y: -2 }}
+                  className="glass-pill flex items-center justify-between gap-3 rounded-2xl p-3.5 transition-colors hover:border-[#2563eb]/45 sm:gap-4 sm:p-4"
                 >
                   <button
                     type="button"
@@ -978,10 +1036,11 @@ export function BoardView({
 
                   <motion.button
                     type="button"
-                    whileTap={{ scale: 0.94 }}
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.88 }}
                     onClick={() => handleVote(post.id)}
                     aria-label={post.viewer_has_voted ? 'Remove vote' : 'Upvote'}
-                    className="flex min-w-[48px] shrink-0 flex-col items-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
+                    className="flex min-w-[48px] shrink-0 flex-col items-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-shadow cursor-pointer"
                     style={{
                       backgroundColor: post.viewer_has_voted
                         ? 'var(--heat-soft)'
@@ -992,12 +1051,15 @@ export function BoardView({
                       color: post.viewer_has_voted
                         ? 'var(--heat-500)'
                         : 'var(--text-primary)',
+                      boxShadow: post.viewer_has_voted
+                        ? '0 0 14px rgba(37, 99, 235, 0.24)'
+                        : 'none',
                     }}
                   >
                     <ChevronUp className="h-3.5 w-3.5" />
-                    <span>{post.vote_count}</span>
+                    <span className="tabular-nums">{post.vote_count}</span>
                   </motion.button>
-                </div>
+                </motion.div>
               ))}
             </div>
           )}
