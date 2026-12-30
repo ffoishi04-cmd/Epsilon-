@@ -32,6 +32,7 @@ export function RoadmapView({
   onNavigate,
   onRequireAuth,
   onSignOut,
+  onOpenTeam,
   theme,
   onToggleTheme,
 }) {
@@ -45,6 +46,7 @@ export function RoadmapView({
   const [error, setError] = useState('');
 
   const isBoardMember = Boolean(user && workspace && workspace.slug === slug);
+  const isOwner = isBoardMember && user?.role === 'Owner';
 
   useEffect(() => {
     let cancelled = false;
@@ -107,6 +109,8 @@ export function RoadmapView({
         activeTab="roadmap"
         user={user}
         isBoardMember={isBoardMember}
+        isOwner={isOwner}
+        onOpenTeam={onOpenTeam}
         onNavigate={onNavigate}
         onRequireAuth={onRequireAuth}
         onSignOut={onSignOut}

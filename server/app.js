@@ -35,6 +35,12 @@ export function createApp() {
   const app = express();
   app.use(cors());
   app.use(express.json());
+  app.use((err, req, res, next) => {
+    if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+      return res.status(400).json({ error: 'Invalid JSON body.' });
+    }
+    return next(err);
+  });
 
   function slugify(value) {
     return String(value || '')
@@ -247,8 +253,9 @@ export function createApp() {
         return res.status(404).json({ error: 'Board not found.' });
       }
 
+      const liveAuth = await resolveLiveSession(req);
       const viewerUserId =
-        req.auth && req.auth.workspaceId === workspace.id ? req.auth.userId : null;
+        liveAuth && liveAuth.workspaceId === workspace.id ? liveAuth.userId : null;
       const columns = await getRoadmapColumns({
         workspaceId: workspace.id,
         viewerUserId,
@@ -262,8 +269,13 @@ export function createApp() {
 
   app.post('/api/b/:slug/posts', requireAuth, async (req, res) => {
     try {
+      const liveAuth = await resolveLiveSession(req);
+      if (!liveAuth) {
+        return res.status(401).json({ error: 'Log in required.' });
+      }
+
       const workspace = await findWorkspaceBySlug(req.params.slug);
-      if (!workspace || workspace.id !== req.auth.workspaceId) {
+      if (!workspace || workspace.id !== liveAuth.workspaceId) {
         return res.status(404).json({ error: 'Board not found.' });
       }
 
@@ -273,8 +285,8 @@ export function createApp() {
       }
 
       const post = await createPost({
-        workspaceId: req.auth.workspaceId,
-        authorId: req.auth.userId,
+        workspaceId: liveAuth.workspaceId,
+        authorId: liveAuth.userId,
         title,
         description,
       });
@@ -318,15 +330,20 @@ export function createApp() {
 
   app.post('/api/b/:slug/posts/:postId/vote', requireAuth, async (req, res) => {
     try {
+      const liveAuth = await resolveLiveSession(req);
+      if (!liveAuth) {
+        return res.status(401).json({ error: 'Log in required.' });
+      }
+
       const workspace = await findWorkspaceBySlug(req.params.slug);
-      if (!workspace || workspace.id !== req.auth.workspaceId) {
+      if (!workspace || workspace.id !== liveAuth.workspaceId) {
         return res.status(404).json({ error: 'Post not found.' });
       }
 
       const result = await toggleVote({
-        workspaceId: req.auth.workspaceId,
+        workspaceId: liveAuth.workspaceId,
         postId: req.params.postId,
-        userId: req.auth.userId,
+        userId: liveAuth.userId,
       });
 
       if (!result) {
@@ -341,8 +358,13 @@ export function createApp() {
 
   app.post('/api/b/:slug/posts/:postId/comments', requireAuth, async (req, res) => {
     try {
+      const liveAuth = await resolveLiveSession(req);
+      if (!liveAuth) {
+        return res.status(401).json({ error: 'Log in required.' });
+      }
+
       const workspace = await findWorkspaceBySlug(req.params.slug);
-      if (!workspace || workspace.id !== req.auth.workspaceId) {
+      if (!workspace || workspace.id !== liveAuth.workspaceId) {
         return res.status(404).json({ error: 'Post not found.' });
       }
 
@@ -352,9 +374,9 @@ export function createApp() {
       }
 
       const comment = await addComment({
-        workspaceId: req.auth.workspaceId,
+        workspaceId: liveAuth.workspaceId,
         postId: req.params.postId,
-        userId: req.auth.userId,
+        userId: liveAuth.userId,
         body,
       });
 

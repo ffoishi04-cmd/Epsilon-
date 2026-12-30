@@ -11,7 +11,6 @@ import {
   MessageSquare,
   Send,
   Shield,
-  Users,
 } from 'lucide-react';
 import { BoardNav } from './BoardNav';
 import {
@@ -30,48 +29,6 @@ import {
   updatePostStatus,
 } from '../services/auth';
 
-const POST_STATUSES = [
-  'Under review',
-  'Planned',
-  'In progress',
-  'Done',
-  'Declined',
-];
-
-function getStatusBadgeStyle(status) {
-  switch (status) {
-    case 'Planned':
-      return {
-        backgroundColor: 'rgba(59, 130, 246, 0.12)',
-        borderColor: 'rgba(59, 130, 246, 0.32)',
-        color: '#3b82f6',
-      };
-    case 'In progress':
-      return {
-        backgroundColor: 'var(--heat-soft)',
-        borderColor: 'var(--heat-border)',
-        color: 'var(--heat-500)',
-      };
-    case 'Done':
-      return {
-        backgroundColor: 'rgba(16, 185, 129, 0.12)',
-        borderColor: 'rgba(16, 185, 129, 0.32)',
-        color: '#10b981',
-      };
-    case 'Declined':
-      return {
-        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-        borderColor: 'rgba(239, 68, 68, 0.28)',
-        color: '#ef4444',
-      };
-    default:
-      return {
-        borderColor: 'var(--border-input)',
-        color: 'var(--text-secondary)',
-      };
-  }
-}
-
 export function BoardView({
   slug,
   postId,
@@ -86,6 +43,12 @@ export function BoardView({
 }) {
   const [board, setBoard] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [boardStats, setBoardStats] = useState({
+    ideas: 0,
+    votes: 0,
+    planned: 0,
+    done: 0,
+  });
   const [sortBy, setSortBy] = useState('votes');
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -115,6 +78,15 @@ export function BoardView({
   const isAdmin =
     isBoardMember && (user?.role === 'Owner' || user?.role === 'Admin');
 
+  function computeStats(list) {
+    return {
+      ideas: list.length,
+      votes: list.reduce((sum, p) => sum + (p.vote_count || 0), 0),
+      planned: list.filter((p) => p.status === 'Planned').length,
+      done: list.filter((p) => p.status === 'Done').length,
+    };
+  }
+
   // Load board posts whenever slug, sort, status, or user changes
   useEffect(() => {
     let cancelled = false;
@@ -128,6 +100,9 @@ export function BoardView({
         if (cancelled) return;
         setBoard(data.workspace);
         setPosts(data.posts);
+        if (statusFilter === 'all') {
+          setBoardStats(computeStats(data.posts));
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -194,6 +169,11 @@ export function BoardView({
       setShowNewForm(false);
       const data = await fetchBoard(slug, { sort: sortBy, status: statusFilter });
       setPosts(data.posts);
+      if (statusFilter === 'all') {
+        setBoardStats(computeStats(data.posts));
+      } else {
+        setBoardStats((prev) => ({ ...prev, ideas: prev.ideas + 1 }));
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -222,6 +202,10 @@ export function BoardView({
         }
         return updated;
       });
+      setBoardStats((prev) => ({
+        ...prev,
+        votes: Math.max(0, prev.votes + (res.voted ? 1 : -1)),
+      }));
       if (selectedPost?.id === targetPostId) {
         setSelectedPost((prev) =>
           prev
@@ -242,8 +226,9 @@ export function BoardView({
     e.preventDefault();
     if (!selectedPost || !isAdmin) return;
     setSavingStatus(true);
-    setError('');
+    setPostError('');
     setAdminMessage('');
+    const prevStatus = selectedPost.status;
     try {
       const updated = await updatePostStatus(slug, selectedPost.id, {
         status: draftStatus,
@@ -269,28 +254,43 @@ export function BoardView({
             : p
         )
       );
+      if (prevStatus !== updated.status) {
+        setBoardStats((prev) => ({
+          ...prev,
+          planned:
+            prev.planned +
+            (updated.status === 'Planned' ? 1 : 0) -
+            (prevStatus === 'Planned' ? 1 : 0),
+          done:
+            prev.done +
+            (updated.status === 'Done' ? 1 : 0) -
+            (prevStatus === 'Done' ? 1 : 0),
+        }));
+      }
       setDraftNote(updated.status_note || '');
       setAdminMessage(`Status saved as "${updated.status}".`);
     } catch (err) {
-      setError(err.message);
+      setPostError(err.message);
     } finally {
       setSavingStatus(false);
     }
   }
 
-  async function handleToggleVisibility(postId, nextHidden) {
+  async function handleToggleVisibility(targetPostId, nextHidden) {
     if (!isAdmin) return;
+    const isDetailView = selectedPost?.id === targetPostId;
     setTogglingVisibility(true);
-    setError('');
+    if (isDetailView) setPostError('');
+    else setError('');
     setAdminMessage('');
     try {
-      const updated = await setPostVisibility(slug, postId, nextHidden);
+      const updated = await setPostVisibility(slug, targetPostId, nextHidden);
       setPosts((prev) =>
         prev.map((p) =>
-          p.id === postId ? { ...p, is_hidden: updated.is_hidden } : p
+          p.id === targetPostId ? { ...p, is_hidden: updated.is_hidden } : p
         )
       );
-      if (selectedPost?.id === postId) {
+      if (isDetailView) {
         setSelectedPost((prev) =>
           prev ? { ...prev, is_hidden: updated.is_hidden } : prev
         );
@@ -301,7 +301,8 @@ export function BoardView({
         );
       }
     } catch (err) {
-      setError(err.message);
+      if (isDetailView) setPostError(err.message);
+      else setError(err.message);
     } finally {
       setTogglingVisibility(false);
     }
@@ -360,10 +361,6 @@ export function BoardView({
       </div>
     );
   }
-
-  const totalVotes = posts.reduce((sum, p) => sum + (p.vote_count || 0), 0);
-  const plannedCount = posts.filter((p) => p.status === 'Planned').length;
-  const doneCount = posts.filter((p) => p.status === 'Done').length;
 
   return (
     <div className="py-2 sm:py-4">
@@ -503,7 +500,7 @@ export function BoardView({
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className="font-mono-tech inline-block rounded-full border px-2 py-0.5 text-[10px] uppercase"
-                        style={getStatusBadgeStyle(selectedPost.status)}
+                        style={getStatusStyle(selectedPost.status)}
                       >
                         {selectedPost.status}
                       </span>
@@ -613,7 +610,7 @@ export function BoardView({
                       Status
                     </p>
                     <div className="flex flex-wrap gap-1.5">
-                      {POST_STATUSES.map((statusOption) => {
+                      {STATUS_OPTIONS.map((statusOption) => {
                         const active = draftStatus === statusOption;
                         return (
                           <button
@@ -852,10 +849,10 @@ export function BoardView({
             className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4"
           >
             {[
-              { ico: '#', val: posts.length, lbl: 'Ideas' },
-              { ico: '^', val: totalVotes, lbl: 'Total Votes' },
-              { ico: '*', val: plannedCount, lbl: 'Planned' },
-              { ico: '✓', val: doneCount, lbl: 'Shipped' },
+              { ico: '#', val: boardStats.ideas, lbl: 'Ideas' },
+              { ico: '^', val: boardStats.votes, lbl: 'Total Votes' },
+              { ico: '*', val: boardStats.planned, lbl: 'Planned' },
+              { ico: '✓', val: boardStats.done, lbl: 'Shipped' },
             ].map((stat, idx) => (
               <motion.div
                 key={stat.lbl}
@@ -1032,33 +1029,57 @@ export function BoardView({
                         {formatDhakaDate(post.created_at)}
                       </span>
                     </div>
+                    {post.status_note && (
+                      <p
+                        className="mt-1.5 line-clamp-1 text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {post.status_note}
+                      </p>
+                    )}
                   </button>
 
-                  <motion.button
-                    type="button"
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.88 }}
-                    onClick={() => handleVote(post.id)}
-                    aria-label={post.viewer_has_voted ? 'Remove vote' : 'Upvote'}
-                    className="flex min-w-[48px] shrink-0 flex-col items-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-shadow cursor-pointer"
-                    style={{
-                      backgroundColor: post.viewer_has_voted
-                        ? 'var(--heat-soft)'
-                        : 'var(--bg-canvas)',
-                      borderColor: post.viewer_has_voted
-                        ? 'var(--heat-border)'
-                        : 'var(--border-input)',
-                      color: post.viewer_has_voted
-                        ? 'var(--heat-500)'
-                        : 'var(--text-primary)',
-                      boxShadow: post.viewer_has_voted
-                        ? '0 0 14px rgba(37, 99, 235, 0.24)'
-                        : 'none',
-                    }}
-                  >
-                    <ChevronUp className="h-3.5 w-3.5" />
-                    <span className="tabular-nums">{post.vote_count}</span>
-                  </motion.button>
+                  {post.is_hidden && isAdmin ? (
+                    <button
+                      type="button"
+                      disabled={togglingVisibility}
+                      onClick={() => handleToggleVisibility(post.id, false)}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-medium disabled:opacity-60 cursor-pointer"
+                      style={{
+                        borderColor: 'rgba(16, 185, 129, 0.35)',
+                        color: '#10b981',
+                      }}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Unhide
+                    </button>
+                  ) : (
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.88 }}
+                      onClick={() => handleVote(post.id)}
+                      aria-label={post.viewer_has_voted ? 'Remove vote' : 'Upvote'}
+                      className="flex min-w-[48px] shrink-0 flex-col items-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-shadow cursor-pointer"
+                      style={{
+                        backgroundColor: post.viewer_has_voted
+                          ? 'var(--heat-soft)'
+                          : 'var(--bg-canvas)',
+                        borderColor: post.viewer_has_voted
+                          ? 'var(--heat-border)'
+                          : 'var(--border-input)',
+                        color: post.viewer_has_voted
+                          ? 'var(--heat-500)'
+                          : 'var(--text-primary)',
+                        boxShadow: post.viewer_has_voted
+                          ? '0 0 14px rgba(37, 99, 235, 0.24)'
+                          : 'none',
+                      }}
+                    >
+                      <ChevronUp className="h-3.5 w-3.5" />
+                      <span className="tabular-nums">{post.vote_count}</span>
+                    </motion.button>
+                  )}
                 </motion.div>
               ))}
             </div>
